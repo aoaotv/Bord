@@ -266,9 +266,9 @@
   </head>
   <body>
     <div class="wrap">
-      <p class="date-line" id="dateLine">2026年11月23日（月）</p>
+      <p class="date-line" id="dateLine">2026年11月30日（月）</p>
       <h1>今日の時間割・給食</h1>
-      <p class="sub">掛川東中学校 1年3組 ／ 11月23日（月）〜27日（金）の週</p>
+      <p class="sub">掛川東中学校 1年3組 ／ 11月30日（月）〜12月4日（金）の週</p>
 
       <div class="badges" id="badges"></div>
 
@@ -319,7 +319,7 @@
       <div class="lunch-card" id="lunchCard"></div>
 
       <footer>
-        出典：時間割は Google Classroom「Ｒ８ 全校」の学級別時間割、給食は掛川市立給食文化苑こうようの丘「11月の献立表」、朝の会・給食準備・昼休み・清掃・帰りの会・完全下校の時刻は東中学校の日課表より（清掃は火・木・金のみ）。休み時間は各区間と次の区間のあいだの空白を小さく表示したもの（最後の帰りの会から完全下校までは「下校」と表示）。予定が変わることもあるので、学校からの連絡もあわせて確認してね。
+        出典：時間割は Google Classroom「Ｒ８ 全校」の学級別時間割・生徒用週報（第35週）、給食は掛川市立給食文化苑こうようの丘の献立表、朝の会・給食準備・昼休み・清掃・帰りの会・完全下校の時刻は東中学校の日課表より（清掃は火・木・金のみ）。休み時間は各区間と次の区間のあいだの空白を小さく表示したもの（最後の帰りの会から完全下校までは「下校」と表示）。予定が変わることもあるので、学校からの連絡もあわせて確認してね。
       </footer>
     </div>
 
@@ -346,7 +346,8 @@
         "音楽":     { color: "#b0529e" },
         "美術":     { color: "#e8a13a" },
         "総合":     { color: "#607d8b" },
-        "総合（B1）": { color: "#607d8b" }
+        "総合（B1）": { color: "#607d8b" },
+        "学活":     { color: "#4f7f6e" }
       };
 
       /* ===== アイコン（埋め込みSVG。端末の絵文字フォントが無くても必ず表示される） ===== */
@@ -379,33 +380,29 @@
 
       var DAYS = [
         {
-          date: "2026-11-23", num: 23, dow: "月", holiday: true, holidayName: "勤労感謝の日",
-          lessons: [null, null, null, null, null, null, null],
-          lunch: null
+          date: "2026-11-30", num: 30, dow: "月",
+          lessons: ["国語", "英語", "保健体育", "理科", null, "家庭", null],
+          lunch: { items: ["黒糖入りコッペパン", "牛乳", "ペスカド・フリート（ほきのマリネソースかけ）", "ブロッコリーサラダ", "エストファード・デ・カルネ（豚肉と大豆のトマト煮）"] }
         },
         {
-          date: "2026-11-24", num: 24, dow: "火",
+          date: "2026-12-01", num: 1, dow: "火",
           lessons: ["英語", "国語", "理科", "道徳", null, "数学", "保健体育"],
-          lunch: { items: ["掛川産のご飯", "牛乳", "さわらのみりん醤油焼き", "肉じゃが", "豆腐と油揚げのみそ汁"],
-                   kcal: 738, msg: "だしで味わう和食の日" }
+          lunch: { items: ["ご飯", "牛乳", "ぶり大根", "ごぼうサラダ", "ほうれん草のみそ汁"] }
         },
         {
-          date: "2026-11-25", num: 25, dow: "水",
-          lessons: ["国語", "英語", "家庭", "家庭", null, "理科", null],
-          lunch: { items: ["ご飯", "牛乳", "ヤンニョムチキン", "野菜のナムル", "キムチチゲ"],
-                   kcal: 843, msg: "西中リクエスト献立" }
+          date: "2026-12-02", num: 2, dow: "水",
+          lessons: ["数学", "英語", "国語", "社会", null, "学活", null],
+          lunch: { items: ["麦ご飯", "牛乳", "鶏肉とレバーのカレーマリネ", "にらともやしのサラダ", "かきたま汁"] }
         },
         {
-          date: "2026-11-26", num: 26, dow: "木",
+          date: "2026-12-03", num: 3, dow: "木",
           lessons: ["英語", "数学", "社会", "音楽", null, "総合", null],
-          lunch: { items: ["ご飯", "牛乳", "のり入り厚焼玉子", "野菜の塩昆布和え", "みそおでん"],
-                   kcal: 733, msg: "味噌おでんを味わおう" }
+          lunch: { items: ["ご飯", "牛乳", "厚焼き玉子", "野菜のねりごま和え", "大根と豚肉の炒め煮"] }
         },
         {
-          date: "2026-11-27", num: 27, dow: "金",
-          lessons: ["美術", "数学", "理科", "保健体育", null, "社会", null],
-          lunch: { items: ["麦ご飯", "牛乳", "厚揚げの中華炒め", "華風和え", "卵入りわかめスープ", "杏仁豆腐（中のみ）"],
-                   kcal: 728, msg: "ほうれん草について知ろう" }
+          date: "2026-12-04", num: 4, dow: "金",
+          lessons: ["美術", "数学", "国語", "理科", null, "保健体育", "社会"],
+          lunch: { items: ["ご飯", "牛乳", "豚肉丼の具", "コーンサラダ", "石狩汁", "ハスカップゼリー"] }
         }
       ];
 
@@ -657,14 +654,14 @@
         }
         var items = L.items.map(function (it) { return "<li>" + it + "</li>"; }).join("");
         var nuts = "";
-        nuts += '<div class="nut"><div class="n-val">' + L.kcal + '<small> kcal</small></div><div class="n-label">エネルギー</div></div>';
+        if (L.kcal != null) nuts += '<div class="nut"><div class="n-val">' + L.kcal + '<small> kcal</small></div><div class="n-label">エネルギー</div></div>';
         if (L.protein != null) nuts += '<div class="nut"><div class="n-val">' + L.protein + '<small> g</small></div><div class="n-label">たんぱく質</div></div>';
         if (L.fat != null) nuts += '<div class="nut"><div class="n-val">' + L.fat + '<small> g</small></div><div class="n-label">脂質</div></div>';
         if (L.salt != null) nuts += '<div class="nut"><div class="n-val">' + L.salt + '<small> g</small></div><div class="n-label">塩分</div></div>';
         lunchEl.innerHTML =
           '<ul class="lunch-items">' + items + "</ul>" +
-          '<div class="nutrition">' + nuts + "</div>" +
-          '<p class="lunch-msg">' + ic("megaphone") + ' おしらせ：' + L.msg + "</p>";
+          (nuts ? '<div class="nutrition">' + nuts + "</div>" : "") +
+          (L.msg ? '<p class="lunch-msg">' + ic("megaphone") + ' おしらせ：' + L.msg + "</p>" : "");
       }
 
       /* ===== リアルタイム・カウントダウン ===== */
@@ -973,7 +970,8 @@
 
       function render() {
         var day = DAYS[selected];
-        dateLineEl.textContent = "2026年11月" + day.num + "日（" + day.dow + "）" + (day.date === todayStr() ? " ・今日" : "");
+        var dp = day.date.split("-");
+        dateLineEl.textContent = dp[0] + "年" + parseInt(dp[1], 10) + "月" + day.num + "日（" + day.dow + "）" + (day.date === todayStr() ? " ・今日" : "");
         renderTabs();
         renderBadges(day);
         renderTimetable(day);
