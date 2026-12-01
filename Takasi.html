@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pronhub解禁カウントダウン</title>
+<style>
+  body {
+    background-color: #0f0f0f;
+    color: #ffffff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    margin: 0;
+    text-align: center;
+  }
+  .label {
+    font-size: 1.2rem;
+    color: #aaaaaa;
+    margin-bottom: 10px;
+  }
+  .title {
+    font-size: 1.8rem;
+    font-weight: bold;
+    margin-bottom: 30px;
+  }
+  .title span {
+    color: #ff0033; /* YouTubeレッド */
+  }
+  .timer {
+    font-size: 3.5rem;
+    font-weight: bold;
+    font-variant-numeric: tabular-nums; /* 数字の幅を固定してガタつきを防止 */
+    letter-spacing: 2px;
+    background: #1f1f1f;
+    padding: 25px 40px;
+    border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    border: 1px solid #333;
+  }
+  .ms {
+    color: #ff0033;
+    font-size: 2.8rem;
+  }
+  .sub-info {
+    margin-top: 25px;
+    font-size: 0.95rem;
+    color: #888888;
+  }
+  @media (max-width: 600px) {
+    .timer {
+      font-size: 1.8rem;
+      padding: 20px;
+    }
+    .ms {
+      font-size: 1.5rem;
+    }
+  }
+</style>
+</head>
+<body>
+
+  <div class="label">18歳の誕生日（2031年12月1日）まで</div>
+  <div class="title"><span>Pronhub</span> 解禁カウントダウン</div>
+
+  <div class="timer" id="countdown">計算中...</div>
+
+  <div class="sub-info" id="total-seconds"></div>
+
+  <script>
+    // ターゲット日時：2031年12月1日 00:00:00（日本時間）
+    const targetDate = new Date("2031-12-01T00:00:00+09:00").getTime();
+    const countdownEl = document.getElementById("countdown");
+    const totalSecEl = document.getElementById("total-seconds");
+
+    function updateCountdown() {
+      const now = Date.now();
+      const diff = targetDate - now;
+
+      if (diff <= 0) {
+        countdownEl.innerHTML = "🎉 18歳おめでとう！YouTube解禁！ 🎉";
+        totalSecEl.textContent = "残り 0.000 秒";
+        return;
+      }
+
+      // 日・時・分・秒・ミリ秒の計算
+      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
+      const minutes = Math.floor((diff / 1000 / 60) % 60);
+      const seconds = Math.floor((diff / 1000) % 60);
+      const milliseconds = Math.floor(diff % 1000);
+
+      // ゼロ埋め（桁数を揃える）
+      const h = String(hours).padStart(2, "0");
+      const m = String(minutes).padStart(2, "0");
+      const s = String(seconds).padStart(2, "0");
+      const ms = String(milliseconds).padStart(3, "0");
+
+      // 画面を更新
+      countdownEl.innerHTML = `${days}日 ${h}:${m}:${s}<span class="ms">.${ms}</span>`;
+
+      // 合計秒数（コンマ付き）も表示
+      const totalSec = (diff / 1000).toFixed(2);
+      totalSecEl.textContent = `トータル残り秒数：約 ${Number(totalSec).toLocaleString()} 秒`;
+
+      // 画面のリフレッシュレートに合わせて超滑らかに再描画
+      requestAnimationFrame(updateCountdown);
+    }
+
+    // カウントダウン開始
+    requestAnimationFrame(updateCountdown);
+  </script>
+
+</body>
+</html>
