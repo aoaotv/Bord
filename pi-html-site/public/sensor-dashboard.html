@@ -1,0 +1,18 @@
+<!DOCTYPE html><html lang='ja'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>センサー稼働ダッシュボード</title><style>*{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Hiragino Sans',sans-serif;margin:0;padding:20px;background:#f5f5f7;color:#1d1d1f}main{max-width:900px;margin:auto}h1{font-size:28px}.note{color:#666;font-size:13px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}.card{background:#fff;border-radius:18px;padding:18px;border:3px solid #34c759}.card.bad{border-color:#ff3b30;background:#fff2f2}.card h2{margin:0 0 10px;font-size:20px}.v{color:#444;line-height:1.7}.badge{float:right;font-weight:800;color:#248a3d}.bad .badge{color:#d70015}</style></head><body><main><h1>センサー稼働ダッシュボード</h1><p id='summary'>確認中…</p><div class='grid' id='grid'></div><p class='note' id='updated'></p></main><script>const BASE='/api';const TOKEN='proxy';
+async function api(path,opt={}){const r=await fetch(BASE+path,{...opt,headers:{'X-LCD-Token':TOKEN,'Content-Type':'application/json',...(opt.headers||{})}});if(!r.ok)throw new Error(r.status);return r}
+async function jget(p){return (await api(p)).json()}
+async function jpost(p,data={}){return (await api(p,{method:'POST',body:JSON.stringify(data)})).json()}
+const $=id=>document.getElementById(id);const esc=s=>String(s??'—').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function age(a){if(a==null)return'不明';if(a<60)return Math.round(a)+'秒前';if(a<3600)return Math.round(a/60)+'分前';return Math.round(a/360)/10+'時間前'}
+function card(name,ok,lines){return `<section class='card ${ok?'':'bad'}'><span class='badge'>${ok?'稼働中':'切断中！'}</span><h2>${name}</h2><div class='v'>${lines.map(esc).join('<br>')}</div></section>`}
+async function load(){try{const d=await jget('/sensors/state');const items=[
+['ラズパイ',d.pi.api,['CPU '+(d.pi.cpu_temp??'—')+'℃','LCD '+(d.pi.lcd?'稼働中':'停止中'),'画面更新 '+age(d.pi.frame_age_sec)]],
+['Arduino',d.arduino.service,['室温 '+(d.arduino.dht11_temp.value??'—')+'℃（'+age(d.arduino.dht11_temp.age_sec)+'）','湿度 '+(d.arduino.dht11_humidity.value??'—')+'%','明るさ '+(d.arduino.light_ky018.lux??'—')+' lux','RGB明るさ '+(d.arduino.rgb_brightness.value??'—')]],
+['M5Stack',d.m5.service,['人感 '+(d.m5.motion.value??'—')+'（'+age(d.m5.motion.age_sec)+'）','RGB '+(d.m5.rgb.value??'—'),'リモコンログ '+age(d.m5.ir_log_age_sec)]],
+['micro:bitドア',d.microbit.service,['ドア '+(d.microbit.door.value=='1'?'閉':d.microbit.door.value=='0'?'開':'不明'),'室温 '+(d.microbit.room_temp.value??'—')+'℃','明るさ '+(d.microbit.light.value??'—')]],
+['SwitchBot',d.switchbot.service,['電気・デスクライト連携']],
+['スピーカー',true,['音量 '+d.speaker.volume,d.speaker.muted?'ミュート中':'ミュートなし']],
+['Apple Home',d.pi.matterbridge,['Matterbridge '+(d.pi.matterbridge?'稼働中':'停止中')]],
+['セキュリティ',!(d.emergency&&d.emergency.on),[d.emergency&&d.emergency.on?'作動中！':'通常']]];
+$('grid').innerHTML=items.map(x=>card(...x)).join('');$('summary').textContent=items.length+'台中'+items.filter(x=>x[1]).length+'台 稼働中';$('updated').textContent='最終更新 '+new Date().toLocaleTimeString('ja-JP')+'（2秒ごと自動更新）'}catch(e){$('summary').textContent='接続できません'}}
+load();setInterval(load,2000);</script></body></html>

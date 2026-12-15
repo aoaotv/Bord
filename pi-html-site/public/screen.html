@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>画面操作</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#000;color:#fff;font-family:-apple-system,'Hiragino Sans',sans-serif;height:100dvh;overflow:hidden}
+#wrap{position:relative;margin:0 auto;width:min(100vw,calc((100dvh - 58px)*1.5));aspect-ratio:3/2;background:#111}
+#frame{width:100%;height:100%;display:block;object-fit:fill;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
+#dot{position:absolute;width:34px;height:34px;border:3px solid #fff;border-radius:50%;background:rgba(255,255,255,.25);transform:translate(-50%,-50%);opacity:0;pointer-events:none;transition:opacity .45s}
+#bar{height:58px;display:flex;align-items:center;gap:8px;padding:6px 8px;background:#111}
+button{border:0;border-radius:12px;padding:12px 14px;background:#0071e3;color:#fff;font-weight:700;font-size:16px}
+button.gray{background:#3a3a3c}button:active{filter:brightness(1.35)}
+#stats{font-size:12px;line-height:1.5;color:#ccc;overflow:hidden}
+#state.ok{color:#30d158}#state.ng{color:#ff453a}
+</style></head><body>
+<div id="wrap"><img id="frame" alt="LCD画面"><div id="dot"></div></div>
+<div id="bar"><button id="home">ホームに戻す</button><button id="re" class="gray">つなぎ直す</button>
+<div id="stats"><span id="state" class="ng">接続中…</span><br>タップ <b id="tms">—</b></div></div>
+<script>
+const BASES=['/api'];
+let BASE=BASES[0];
+const TOKEN='proxy';
+const $=id=>document.getElementById(id),img=$('frame'),dot=$('dot');
+let mode='stream',pollTimer=null,startedAt=0;
+function setState(t,ok){const s=$('state');s.textContent=t;s.className=ok?'ok':'ng';}
+function probe(base,timeout){
+  return new Promise(res=>{
+    const im=new Image();let done=false;
+    const fin=ok=>{if(!done){done=true;res(ok);}};
+    im.onload=()=>fin(true);im.onerror=()=>fin(false);
+    setTimeout(()=>fin(false),timeout);
+    im.src=base+'/frame.jpg?token='+encodeURIComponent(TOKEN)+'&t='+Date.now();
+  });
+}
+async function pickBase(){
+  setState('接続先を確認中…',false);
+  const results=await Promise.all(BASES.map(async b=>({b,ok:await probe(b,4000)})));
+  const hit=results.find(r=>r.ok);
+  if(hit){BASE=hit.b;setState('接続中（'+'このサイト経由'+'）',true);return true;}
+  return false;
+}
+async function startStream(){
+  mode='stream';clearTimeout(pollTimer);startedAt=performance.now();
+  setState('接続中…',false);
+  if(!await pickBase()){setState('接続できません。プレビューでは外部接続が止まることがあります。5秒後に再試行します',false);pollTimer=setTimeout(startStream,5000);return;}
+  img.src=BASE+'/frame.mjpg?token='+encodeURIComponent(TOKEN)+'&t='+Date.now();
+}
+function startPoll(){
+  mode='poll';setState('接続中（1枚ずつ取得）',true);
+  const tick=()=>{
+    if(mode!=='poll')return;
+    const t=performance.now(),im=new Image();
+    im.onload=()=>{img.src=im.src;setState('接続中（'+Math.round(performance.now()-t)+'ms取得）',true);pollTimer=setTimeout(tick,120);};
+    im.onerror=()=>{setState('再接続中…',false);pollTimer=setTimeout(()=>startStream(),1500);};
+    im.src=BASE+'/frame.jpg?token='+encodeURIComponent(TOKEN)+'&t='+Date.now();
+  };tick();
+}
+img.addEventListener('load',()=>{if(mode==='stream')setState('接続中（押し出し配信）',true);});
+img.addEventListener('error',()=>{if(mode==='stream')startPoll();});
+setTimeout(()=>{if(mode==='stream'&&!img.complete)startPoll();},6000);
+function beacon(path){
+  const t=performance.now(),im=new Image();
+  return new Promise((res,rej)=>{
+    im.onload=()=>res(Math.round(performance.now()-t));
+    im.onerror=()=>rej(new Error('ng'));
+    im.src=BASE+path+(path.includes('?')?'&':'?')+'token='+encodeURIComponent(TOKEN)+'&t='+Date.now();
+  });
+}
+img.addEventListener('pointerdown',e=>{
+  e.preventDefault();
+  const r=img.getBoundingClientRect();
+  const x=Math.min(479,Math.max(0,(e.clientX-r.left)/r.width*480));
+  const y=Math.min(319,Math.max(0,(e.clientY-r.top)/r.height*320));
+  dot.style.left=((e.clientX-r.left)/r.width*100)+'%';
+  dot.style.top=((e.clientY-r.top)/r.height*100)+'%';
+  dot.style.opacity='1';setTimeout(()=>dot.style.opacity='0',120);
+  $('tms').textContent='送信中…';
+  beacon('/tap.gif?x='+x.toFixed(1)+'&y='+y.toFixed(1))
+    .then(ms=>$('tms').textContent=ms+'ms')
+    .catch(()=>{$('tms').textContent='失敗';setState('タップ送信に失敗',false);});
+});
+$('home').addEventListener('click',()=>{
+  beacon('/home.gif').then(ms=>$('tms').textContent='ホーム '+ms+'ms')
+    .catch(()=>setState('送信に失敗',false));
+});
+$('re').addEventListener('click',startStream);
+startStream();
+</script></body></html>

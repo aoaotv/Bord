@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>Suica LCDダークモード</title>
+    <style>
+      button { min-height: 2.25rem; }
+      body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+    </style>
+    <style>
+      :root {
+        --page-bg: #010204;
+        --screen-1: #0b1120;
+        --screen-2: #04060d;
+        --frame: #33507e;
+        --ink: #ffffff;
+        --ink-soft: #a9c3e8;
+        --ink-dim: #8fa8cc;
+        --card: #1d2942;
+        --card-2: #141d33;
+        --sec: #93bdf0;
+        --sun: #ffc93e;
+        --sun-ray: #f6a821;
+        --math: #53b7ec;
+        --jp: #ef5350;
+        --en: #f2c230;
+        --ss: #f08c1e;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; }
+      body {
+        background: var(--page-bg);
+        color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN",
+          "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+        height: 100dvh;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 12px 14px;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .visually-hidden {
+        position: absolute; width: 1px; height: 1px; overflow: hidden;
+        clip: rect(0 0 0 0); white-space: nowrap;
+      }
+
+      /* ---------- LCD screen (480 x 320) ---------- */
+      .lcd {
+        container-type: inline-size;
+        position: relative;
+        flex: 0 0 auto;
+        /* fit one screen: never wider than the viewport, never taller than
+           the space left after the hint line and body padding */
+        width: min(1080px, 100%, calc((100dvh - 110px) * 1.5));
+        aspect-ratio: 3 / 2;
+        border: 2px solid var(--frame);
+        border-radius: 3.2cqw;
+        background: linear-gradient(160deg, var(--screen-1) 0%, var(--screen-2) 78%);
+        overflow: hidden;
+        box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+        user-select: none;
+      }
+      .home {
+        position: absolute; inset: 0;
+        display: flex; flex-direction: column;
+        padding: 3.2cqw 4.6cqw 3.6cqw;
+      }
+
+      /* top row: date + clock */
+      .top {
+        display: flex; align-items: flex-start; justify-content: space-between;
+        gap: 3cqw;
+      }
+      .clock-btn {
+        display: flex; align-items: flex-start; justify-content: space-between;
+        flex: 1 1 auto; gap: 3cqw;
+        background: none; border: 0; padding: 0; margin: 0;
+        color: inherit; font: inherit; text-align: left; cursor: pointer;
+        border-radius: 2cqw;
+      }
+      .clock-btn:active { opacity: 0.75; }
+      .date-block { padding-top: 0.6cqw; flex: 0 0 auto; }
+      .date-main {
+        font-size: 5.2cqw; font-weight: 700; line-height: 1.15; letter-spacing: 0.01em;
+      }
+      .date-dow {
+        font-size: 4.2cqw; font-weight: 600; color: var(--ink-soft);
+        line-height: 1.25; margin-top: 0.4cqw;
+      }
+      .clock-block {
+        display: flex; align-items: baseline; gap: 1.8cqw; flex: 0 0 auto;
+        font-variant-numeric: tabular-nums;
+      }
+      .clock-hm {
+        font-size: 14.2cqw; font-weight: 800; line-height: 0.95; letter-spacing: -0.01em;
+      }
+      .clock-sec {
+        font-size: 7.2cqw; font-weight: 700; color: var(--sec); line-height: 1;
+        min-width: 2ch; text-align: left;
+      }
+
+      /* middle row: weather + task */
+      .mid {
+        display: flex; gap: 3.4cqw; align-items: stretch;
+        margin-top: 1.4cqw;
+      }
+      .weather-btn {
+        flex: 0 1 36%;
+        display: flex; align-items: center; gap: 2.4cqw;
+        background: none; border: 0; padding: 1cqw 0.5cqw; margin: 0;
+        color: inherit; font: inherit; text-align: left; cursor: pointer;
+        border-radius: 2.4cqw; min-height: 44px;
+      }
+      .weather-btn:active { background: rgba(255,255,255,0.05); }
+      .sun { width: 12cqw; height: 12cqw; flex: 0 0 auto; }
+      .weather-word { font-size: 5.8cqw; font-weight: 700; line-height: 1.1; }
+      .weather-temp {
+        font-size: 5cqw; font-weight: 600; color: var(--ink-soft);
+        font-variant-numeric: tabular-nums; margin-top: 0.6cqw; white-space: nowrap;
+      }
+      .task-btn {
+        flex: 1 1 auto;
+        background: var(--card);
+        border: 0; border-radius: 2.6cqw;
+        padding: 2.2cqw 3.2cqw;
+        color: inherit; font: inherit; text-align: left; cursor: pointer;
+        display: flex; flex-direction: column; justify-content: center; gap: 0.8cqw;
+        min-height: 44px;
+      }
+      .task-btn:active { background: #263453; }
+      .task-label { font-size: 3.4cqw; font-weight: 600; color: var(--ink-dim); letter-spacing: 0.04em; }
+      .task-text { font-size: 4.8cqw; font-weight: 700; line-height: 1.25; white-space: nowrap; }
+
+      /* timetable */
+      .tt-label {
+        text-align: center; font-size: 4.5cqw; font-weight: 700;
+        margin-top: auto; padding-top: 1.2cqw;
+      }
+      .subjects {
+        display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.8cqw;
+        margin-top: 1.5cqw;
+      }
+      .subj {
+        border: 0; border-radius: 2.8cqw; cursor: pointer;
+        color: #fff; font: inherit;
+        font-size: 8.4cqw; font-weight: 800; line-height: 1;
+        padding: 2.7cqw 0 3.1cqw;
+        min-height: 44px;
+        box-shadow: inset 0 -0.7cqw 0 rgba(0,0,0,0.10);
+      }
+      .subj:active { filter: brightness(1.15); transform: scale(0.97); }
+      .subj-math { background: var(--math); }
+      .subj-jp   { background: var(--jp); }
+      .subj-en   { background: var(--en); }
+      .subj-ss   { background: var(--ss); }
+
+      button:focus-visible { outline: 3px solid var(--sec); outline-offset: 2px; }
+
+      /* ---------- detail overlay ---------- */
+      .detail {
+        position: absolute; inset: 0;
+        background: linear-gradient(165deg, #0d1526 0%, #05070f 80%);
+        padding: 3.6cqw 4.6cqw 4.2cqw;
+        display: flex; flex-direction: column;
+        opacity: 0; transform: translateX(4cqw);
+        pointer-events: none;
+        transition: opacity 0.22s ease, transform 0.22s ease;
+        overflow-y: auto;
+      }
+      .detail.open { opacity: 1; transform: none; pointer-events: auto; }
+      .detail-head { display: flex; align-items: center; gap: 3cqw; }
+      .back-btn {
+        flex: 0 0 auto;
+        display: inline-flex; align-items: center; gap: 0.6cqw;
+        background: var(--card); color: var(--ink);
+        border: 0; border-radius: 999px; cursor: pointer;
+        font: inherit; font-size: 3.9cqw; font-weight: 700;
+        padding: 1.6cqw 3.4cqw 1.6cqw 2.4cqw; min-height: 44px;
+      }
+      .back-btn:active { background: #263453; }
+      .back-btn .chev { font-size: 5cqw; line-height: 1; font-weight: 400; }
+      .detail-title { font-size: 5.6cqw; font-weight: 800; line-height: 1.2; }
+      .detail-body { margin-top: 2.6cqw; font-size: 4.1cqw; line-height: 1.55; }
+      .detail-body .big {
+        font-size: 7.5cqw; font-weight: 800; line-height: 1.2;
+        display: flex; align-items: center; gap: 2.6cqw; flex-wrap: wrap;
+      }
+      .detail-body .big .temp { color: var(--ink-soft); font-size: 6cqw; font-weight: 700; }
+      .rows { margin-top: 2.4cqw; display: flex; flex-direction: column; gap: 1.4cqw; }
+      .row {
+        display: flex; align-items: center; gap: 2.6cqw;
+        background: var(--card-2); border-radius: 2cqw;
+        padding: 1.9cqw 2.8cqw;
+      }
+      .row .when {
+        flex: 0 0 auto; font-weight: 700; font-variant-numeric: tabular-nums;
+        color: var(--ink-soft); min-width: 11cqw;
+      }
+      .row .what { font-weight: 600; }
+      .row .note { margin-left: auto; color: var(--ink-dim); font-size: 3.6cqw; text-align: right; }
+      .chips { display: flex; flex-wrap: wrap; gap: 1.6cqw; margin-top: 2.2cqw; }
+      .chip {
+        background: var(--card); border-radius: 999px;
+        padding: 1.2cqw 2.8cqw; font-size: 3.8cqw; font-weight: 600;
+      }
+      .chip b { color: var(--sec); font-weight: 800; }
+      .dot {
+        width: 3.4cqw; height: 3.4cqw; border-radius: 1cqw; flex: 0 0 auto;
+      }
+      .auto-note {
+        margin-top: auto; padding-top: 2cqw;
+        font-size: 3.2cqw; color: var(--ink-dim); text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .hint {
+        margin: 10px 0 0; font-size: 12px; color: #7d8aa0; text-align: center;
+        line-height: 1.5; padding: 0 8px; flex: 0 0 auto;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .detail { transition: none; }
+        .subj:active { transform: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <h1 class="visually-hidden">Suica LCDダークモード</h1>
+
+    <div class="lcd" id="lcd">
+      <!-- ===== home ===== -->
+      <div class="home" id="homeView">
+        <div class="top">
+          <button class="clock-btn" id="clockBtn" type="button" aria-label="時計と日付の詳細（今日の予定）を開く">
+            <span class="date-block">
+              <span class="date-main" id="dateMain">12月10日</span><br />
+              <span class="date-dow" id="dateDow">木曜日</span>
+            </span>
+            <span class="clock-block">
+              <span class="clock-hm" id="clockHm">11:04</span>
+              <span class="clock-sec" id="clockSec">53</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="mid">
+          <button class="weather-btn" id="weatherBtn" type="button" aria-label="天気の詳細を開く">
+            <svg class="sun" viewBox="0 0 100 100" aria-hidden="true">
+              <g stroke="#f6a821" stroke-width="6" stroke-linecap="round">
+                <line x1="50" y1="4" x2="50" y2="16" />
+                <line x1="50" y1="84" x2="50" y2="96" />
+                <line x1="4" y1="50" x2="16" y2="50" />
+                <line x1="84" y1="50" x2="96" y2="50" />
+                <line x1="17" y1="17" x2="26" y2="26" />
+                <line x1="74" y1="74" x2="83" y2="83" />
+                <line x1="83" y1="17" x2="74" y2="26" />
+                <line x1="26" y1="74" x2="17" y2="83" />
+              </g>
+              <circle cx="50" cy="50" r="21" fill="#ffc93e" />
+            </svg>
+            <span>
+              <span class="weather-word">晴れ</span><br />
+              <span class="weather-temp">12°/30°</span>
+            </span>
+          </button>
+
+          <button class="task-btn" id="taskBtn" type="button" aria-label="タスクの詳細を開く">
+            <span class="task-label">Task</span>
+            <span class="task-text">docomoに乗り換える</span>
+          </button>
+        </div>
+
+        <div class="tt-label" id="ttLabel">12/11 の時間割</div>
+        <div class="subjects">
+          <button class="subj subj-math" type="button" data-subj="math" aria-label="数学の詳細を開く">数</button>
+          <button class="subj subj-jp" type="button" data-subj="jp" aria-label="国語の詳細を開く">国</button>
+          <button class="subj subj-en" type="button" data-subj="en" aria-label="英語の詳細を開く">英</button>
+          <button class="subj subj-ss" type="button" data-subj="ss" aria-label="社会の詳細を開く">社</button>
+        </div>
+      </div>
+
+      <!-- ===== detail ===== -->
+      <section class="detail" id="detailView" aria-hidden="true" aria-label="詳細画面">
+        <div class="detail-head">
+          <button class="back-btn" id="backBtn" type="button"><span class="chev">‹</span>もどる</button>
+          <div class="detail-title" id="detailTitle"></div>
+        </div>
+        <div class="detail-body" id="detailBody"></div>
+        <div class="auto-note" id="autoNote"></div>
+      </section>
+    </div>
+
+    <p class="hint">天気・タスク・教科・時計をタップすると詳細が開きます（20秒で自動でもどります）</p>
+
+    <script>
+      (function () {
+        var DOW = ["日曜日", "月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日"];
+        var dateMain = document.getElementById("dateMain");
+        var dateDow = document.getElementById("dateDow");
+        var clockHm = document.getElementById("clockHm");
+        var clockSec = document.getElementById("clockSec");
+        var ttLabel = document.getElementById("ttLabel");
+
+        function pad(n) { return (n < 10 ? "0" : "") + n; }
+
+        function tick() {
+          var now = new Date();
+          dateMain.textContent = (now.getMonth() + 1) + "月" + now.getDate() + "日";
+          dateDow.textContent = DOW[now.getDay()];
+          clockHm.textContent = now.getHours() + ":" + pad(now.getMinutes());
+          clockSec.textContent = pad(now.getSeconds());
+          var tmr = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+          ttLabel.textContent = (tmr.getMonth() + 1) + "/" + tmr.getDate() + " の時間割";
+        }
+        tick();
+        setInterval(tick, 250);
+
+        /* ---------- detail data ---------- */
+        var sunSm = '<svg width="26" height="26" viewBox="0 0 100 100" aria-hidden="true" style="vertical-align:-5px"><g stroke="#f6a821" stroke-width="7" stroke-linecap="round"><line x1="50" y1="4" x2="50" y2="16"/><line x1="50" y1="84" x2="50" y2="96"/><line x1="4" y1="50" x2="16" y2="50"/><line x1="84" y1="50" x2="96" y2="50"/><line x1="17" y1="17" x2="26" y2="26"/><line x1="74" y1="74" x2="83" y2="83"/><line x1="83" y1="17" x2="74" y2="26"/><line x1="26" y1="74" x2="17" y2="83"/></g><circle cx="50" cy="50" r="21" fill="#ffc93e"/></svg>';
+        var moonSm = '<svg width="24" height="24" viewBox="0 0 100 100" aria-hidden="true" style="vertical-align:-4px"><path d="M62 8a38 38 0 1 0 30 56A42 42 0 0 1 62 8z" fill="#cfe1f7"/></svg>';
+
+        var DETAILS = {
+          weather: {
+            title: "天気 ・ 掛川",
+            html:
+              '<div class="big">' + sunSm + ' 晴れ <span class="temp">12° / 30°</span></div>' +
+              '<div class="rows">' +
+                '<div class="row"><span class="when">9時</span><span class="what">晴れ</span><span class="note">21° ・ 降水 0%</span></div>' +
+                '<div class="row"><span class="when">12時</span><span class="what">晴れ</span><span class="note">27° ・ 降水 0%</span></div>' +
+                '<div class="row"><span class="when">15時</span><span class="what">晴れ</span><span class="note">29° ・ 降水 0%</span></div>' +
+                '<div class="row"><span class="when">18時</span><span class="what">晴れ</span><span class="note">23° ・ 降水 0%</span></div>' +
+                '<div class="row"><span class="when">21時</span><span class="what">晴れ</span><span class="note">17° ・ 降水 0%</span></div>' +
+              '</div>' +
+              '<div class="chips"><span class="chip">降水確率 <b>0%</b></span><span class="chip">洗濯 <b>よく乾く</b></span><span class="chip">紫外線 <b>強い</b></span></div>'
+          },
+          task: {
+            title: "Task の詳細",
+            html:
+              '<div class="big" style="font-size:6cqw">docomoに乗り換える</div>' +
+              '<div class="rows">' +
+                '<div class="row"><span class="when">内容</span><span class="what">楽天モバイル → docomo「mini2」へ MNP（同じ番号）</span></div>' +
+                '<div class="row"><span class="when">オンライン</span><span class="what">手数料なし ・ MNP予約番号いらない</span></div>' +
+                '<div class="row"><span class="when">店頭</span><span class="what">手数料 ¥4,950 ・ MNP予約番号が必要</span><span class="note">有効期限15日<br />契約者名義は楽天と一致</span></div>' +
+                '<div class="row"><span class="when">注意</span><span class="what">ドコモオンラインショップの再開を確認してから進める</span></div>' +
+              '</div>'
+          },
+          clock: {
+            title: "今日の予定 ・ 1年3組",
+            html:
+              '<div class="rows">' +
+                '<div class="row"><span class="when">7:40</span><span class="what">登校</span><span class="note">学校 7:40–16:05</span></div>' +
+                '<div class="row"><span class="when">8:25</span><span class="dot" style="background:var(--en)"></span><span class="what">1限 英語</span><span class="note">8:25–9:15</span></div>' +
+                '<div class="row"><span class="when">9:25</span><span class="dot" style="background:var(--math)"></span><span class="what">2限 数学</span><span class="note">9:25–10:15</span></div>' +
+                '<div class="row"><span class="when">10:25</span><span class="dot" style="background:var(--ss)"></span><span class="what">3限 社会</span><span class="note">10:25–11:15</span></div>' +
+                '<div class="row"><span class="when">11:25</span><span class="what">4限 音楽</span><span class="note">11:25–12:15</span></div>' +
+                '<div class="row"><span class="when">12:15</span><span class="what">給食</span><span class="note">12:15–12:50</span></div>' +
+                '<div class="row"><span class="when">13:30</span><span class="what">帰りの会</span><span class="note">13:30–13:45</span></div>' +
+                '<div class="row"><span class="when">14:10</span><span class="what">三者面談</span><span class="note">面談期間は12/15まで</span></div>' +
+              '</div>' +
+              '<div class="chips"><span class="chip">部活 <b>なし（12/10）</b></span></div>'
+          },
+          math: {
+            title: "数学 ・ 明日の1限",
+            html:
+              '<div class="rows">' +
+                '<div class="row"><span class="when">時間</span><span class="what">1限 8:25–9:15</span><span class="note">1年3組 教室</span></div>' +
+                '<div class="row"><span class="when">持ち物</span><span class="what">教科書 ・ ノート ・ 問題集</span></div>' +
+              '</div>' +
+              '<div class="chips"><span class="chip">教科カラー <b>青</b></span></div>'
+          },
+          jp: {
+            title: "国語 ・ 明日の2限",
+            html:
+              '<div class="rows">' +
+                '<div class="row"><span class="when">時間</span><span class="what">2限 9:25–10:15</span><span class="note">1年3組 教室</span></div>' +
+                '<div class="row"><span class="when">持ち物</span><span class="what">教科書 ・ ノート ・ 漢字ドリル</span></div>' +
+              '</div>' +
+              '<div class="chips"><span class="chip">教科カラー <b>赤</b></span></div>'
+          },
+          en: {
+            title: "英語 ・ 明日の3限",
+            html:
+              '<div class="rows">' +
+                '<div class="row"><span class="when">時間</span><span class="what">3限 10:25–11:15</span><span class="note">1年3組 教室</span></div>' +
+                '<div class="row"><span class="when">持ち物</span><span class="what">教科書 ・ ノート ・ ワーク</span></div>' +
+              '</div>' +
+              '<div class="chips"><span class="chip">教科カラー <b>黄</b></span></div>'
+          },
+          ss: {
+            title: "社会 ・ 明日の4限",
+            html:
+              '<div class="rows">' +
+                '<div class="row"><span class="when">時間</span><span class="what">4限 11:25–12:15</span><span class="note">1年3組 教室</span></div>' +
+                '<div class="row"><span class="when">持ち物</span><span class="what">教科書 ・ ノート ・ 資料集</span></div>' +
+              '</div>' +
+              '<div class="chips"><span class="chip">教科カラー <b>オレンジ</b></span></div>'
+          }
+        };
+
+        /* ---------- open / close detail ---------- */
+        var detailView = document.getElementById("detailView");
+        var detailTitle = document.getElementById("detailTitle");
+        var detailBody = document.getElementById("detailBody");
+        var autoNote = document.getElementById("autoNote");
+        var AUTO_SEC = 20;
+        var timer = null, remain = 0;
+
+        function stopTimer() {
+          if (timer) { clearInterval(timer); timer = null; }
+        }
+        function startTimer() {
+          stopTimer();
+          remain = AUTO_SEC;
+          autoNote.textContent = "あと " + remain + " 秒で自動でもどります";
+          timer = setInterval(function () {
+            remain -= 1;
+            if (remain <= 0) { closeDetail(); return; }
+            autoNote.textContent = "あと " + remain + " 秒で自動でもどります";
+          }, 1000);
+        }
+        function openDetail(key) {
+          var d = DETAILS[key];
+          if (!d) return;
+          detailTitle.textContent = d.title;
+          detailBody.innerHTML = d.html;
+          detailView.scrollTop = 0;
+          detailView.classList.add("open");
+          detailView.setAttribute("aria-hidden", "false");
+          startTimer();
+          document.getElementById("backBtn").focus({ preventScroll: true });
+        }
+        function closeDetail() {
+          stopTimer();
+          detailView.classList.remove("open");
+          detailView.setAttribute("aria-hidden", "true");
+        }
+
+        document.getElementById("weatherBtn").addEventListener("click", function () { openDetail("weather"); });
+        document.getElementById("taskBtn").addEventListener("click", function () { openDetail("task"); });
+        document.getElementById("clockBtn").addEventListener("click", function () { openDetail("clock"); });
+        document.getElementById("backBtn").addEventListener("click", closeDetail);
+
+        var subjBtns = document.querySelectorAll("[data-subj]");
+        for (var i = 0; i < subjBtns.length; i++) {
+          subjBtns[i].addEventListener("click", function () {
+            openDetail(this.getAttribute("data-subj"));
+          });
+        }
+
+        detailView.addEventListener("pointerdown", function () {
+          if (detailView.classList.contains("open")) startTimer();
+        });
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape") closeDetail();
+        });
+      })();
+    </script>
+  </body>
+</html>

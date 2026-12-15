@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: suica-pi-html
+    runtime: node
+    plan: free
+    rootDir: pi-html-site
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: TARGET_HOST
+        value: suica-1.tailce8348.ts.net
+      - key: LCD_TOKEN
+        sync: false

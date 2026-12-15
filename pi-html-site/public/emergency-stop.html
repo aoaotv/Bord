@@ -1,0 +1,11 @@
+<!DOCTYPE html><html lang='ja'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>全システム緊急停止ボタン</title><style>*{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Hiragino Sans',sans-serif;margin:0;padding:20px;background:#f5f5f7;color:#1d1d1f}main{max-width:900px;margin:auto}h1{font-size:28px}.note{color:#666;font-size:13px}#btn{width:min(80vw,420px);height:min(80vw,420px);border:0;border-radius:50%;background:#d70015;color:#fff;font-size:34px;font-weight:800;box-shadow:0 12px 35px #0003;cursor:pointer;display:block;margin:40px auto}#btn.on{background:#248a3d}#state{text-align:center;font-size:20px;font-weight:700}</style></head><body><main><h1>全システム緊急停止ボタン</h1><p id='state'>状態を確認中…</p><button id='btn'>緊急停止</button><p class='note'>押すと画面・センサー・音・USB出力などを停止します。停止中は同じボタンで復旧できます。このファイルは他の人に送らないでください。</p></main><script>const BASE='/api';const TOKEN='proxy';
+async function api(path,opt={}){const r=await fetch(BASE+path,{...opt,headers:{'X-LCD-Token':TOKEN,'Content-Type':'application/json',...(opt.headers||{})}});if(!r.ok)throw new Error(r.status);return r}
+async function jget(p){return (await api(p)).json()}
+async function jpost(p,data={}){return (await api(p,{method:'POST',body:JSON.stringify(data)})).json()}
+const $=id=>document.getElementById(id);const esc=s=>String(s??'—').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function age(a){if(a==null)return'不明';if(a<60)return Math.round(a)+'秒前';if(a<3600)return Math.round(a/60)+'分前';return Math.round(a/360)/10+'時間前'}
+let kill=false,busy=false;
+function draw(){$('btn').textContent=kill?'復旧する':'緊急停止';$('btn').className=kill?'on':'';$('state').textContent=kill?'停止中':'稼働中'}
+async function load(){try{kill=(await jget('/kill')).kill;draw()}catch(e){$('state').textContent='接続できません'}}
+$('btn').onclick=async()=>{if(busy)return;busy=true;$('btn').disabled=true;try{kill=(await jpost('/kill',{on:!kill})).kill;draw()}catch(e){alert('送信できませんでした')}busy=false;$('btn').disabled=false};
+load();setInterval(load,3000);</script></body></html>

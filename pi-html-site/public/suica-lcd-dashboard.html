@@ -1,0 +1,22 @@
+<!DOCTYPE html><html lang='ja'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Suica LCDダッシュボード</title><style>*{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Hiragino Sans',sans-serif;margin:0;padding:20px;background:#f5f5f7;color:#1d1d1f}main{max-width:900px;margin:auto}h1{font-size:28px}.note{color:#666;font-size:13px}.card{background:#fff;border-radius:18px;padding:18px;margin:14px 0}#frame{width:100%;aspect-ratio:3/2;object-fit:contain;background:#000;border-radius:12px;cursor:pointer}input[type=text]{width:100%;padding:12px;border:1px solid #ccc;border-radius:10px;font-size:16px}button{border:0;border-radius:12px;padding:12px 16px;margin:6px 4px;background:#0071e3;color:#fff;font-weight:700}.red{background:#d70015}.gray{background:#6e6e73}input[type=range]{width:100%}</style></head><body><main><h1>Suica LCDダッシュボード</h1>
+<div class='card'><h2>LCD画面</h2><img id='frame' alt='LCD画面'><p class='note'>画面をタップすると、その場所をLCDでタップしたことになります。</p><button class='gray' onclick="act('/home')">ホームに戻す</button><button class='red' id='emg'>非常モード</button><button onclick="quake()">地震テスト</button></div>
+<div class='card'><h2>画面に文字を表示</h2><input type='text' id='msg' maxlength='200' placeholder='表示する文字'><button onclick='sendMsg()'>表示する</button></div>
+<div class='card'><h2>スピーカー</h2><input type='text' id='ann' maxlength='200' placeholder='読み上げる文字'><button onclick='announce()'>読み上げる</button><button class='gray' onclick="act('/speaker/stop',{minutes:10})">10分ミュート</button><p>音量 <b id='volv'>—</b></p><input type='range' id='vol' min='0' max='150' value='25'></div>
+<p class='note' id='status'></p></main><script>const BASE='/api';const TOKEN='proxy';
+async function api(path,opt={}){const r=await fetch(BASE+path,{...opt,headers:{'X-LCD-Token':TOKEN,'Content-Type':'application/json',...(opt.headers||{})}});if(!r.ok)throw new Error(r.status);return r}
+async function jget(p){return (await api(p)).json()}
+async function jpost(p,data={}){return (await api(p,{method:'POST',body:JSON.stringify(data)})).json()}
+const $=id=>document.getElementById(id);const esc=s=>String(s??'—').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function age(a){if(a==null)return'不明';if(a<60)return Math.round(a)+'秒前';if(a<3600)return Math.round(a/60)+'分前';return Math.round(a/360)/10+'時間前'}
+let emg=false,lastUrl='';
+async function frame(){try{const r=await api('/frame.jpg');const b=await r.blob();const u=URL.createObjectURL(b);$('frame').src=u;if(lastUrl)URL.revokeObjectURL(lastUrl);lastUrl=u}catch(e){}}
+$('frame').onclick=async e=>{const r=e.target.getBoundingClientRect();await jpost('/tap',{x:(e.clientX-r.left)/r.width*480,y:(e.clientY-r.top)/r.height*320});setTimeout(frame,300)};
+async function act(p,data={}){try{await jpost(p,data);$('status').textContent='送信しました '+new Date().toLocaleTimeString('ja-JP');loadState()}catch(e){alert('送信できませんでした')}}
+async function sendMsg(){if($('msg').value.trim())act('/message',{text:$('msg').value})}
+async function announce(){act('/announce',{kind:'info',text:$('ann').value,volume:Number($('vol').value)})}
+async function quake(){act('/quake',{kakegawa_scale:40,max_scale:40,hypocenter:'テスト震源',magnitude:6.0,depth:10})}
+$('emg').onclick=()=>act('/emergency',{on:!emg});
+$('vol').oninput=()=>$('volv').textContent=$('vol').value;
+$('vol').onchange=()=>act('/speaker/volume',{volume:Number($('vol').value),preview:true});
+async function loadState(){try{emg=(await jget('/emergency')).emergency.on;$('emg').textContent=emg?'非常モード解除':'非常モード';const v=await jget('/volume');$('vol').value=v.volume;$('volv').textContent=v.volume+(v.muted?'（ミュート中）':'')}catch(e){}}
+frame();loadState();setInterval(frame,700);setInterval(loadState,5000);</script></body></html>
