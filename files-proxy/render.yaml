@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: suica-files
+    runtime: node
+    rootDir: files-proxy
+    buildCommand: npm install
+    startCommand: npm start
+    plan: free
+    envVars:
+      - key: TARGET_HOST
+        value: suica-1.tailce8348.ts.net
+      - key: TARGET_PORT
+        value: "8443"
