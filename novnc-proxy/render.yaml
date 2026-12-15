@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: suica-novnc
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: TARGET_HOST
+        value: suica-1.tailce8348.ts.net
+      - key: TARGET_PREFIX
+        value: /novnc
