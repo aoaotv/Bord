@@ -92,7 +92,7 @@
 
   /* ---------- 確認側 ---------- */
   #viewWrap{display:flex;flex-direction:column;height:100dvh}
-  #viewStage{position:relative;flex:1;min-height:0;background:#26282c}
+  #viewStage{position:relative;flex:1;min-height:0;background:#131416}
   #topCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
   #zoomCtl{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:5px;z-index:3}
   #zoomCtl button{min-height:38px;min-width:50px;padding:7px 9px;border-radius:12px;
@@ -117,7 +117,6 @@
   .legend i{display:inline-block;width:14px;height:14px;border-radius:4px;background:#c9ccd2;
     vertical-align:-2px;margin-right:5px}
   .legend i.person{border-radius:50%;background:#e8eaee}
-  .legend i.wall{background:repeating-linear-gradient(45deg,#9aa0aa 0 3px,#555b64 3px 6px)}
   details.more{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:6px 14px 14px}
   details.more summary{cursor:pointer;font-weight:700;color:var(--sub);padding:10px 2px;font-size:14px}
   #liveBadge{position:absolute;left:10px;top:10px;z-index:3;background:rgba(160,20,20,.88);
@@ -138,7 +137,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead">前の人や車が、立体で見えるよ！</p>
+  <p class="lead">前の床も人や車も、リアルタイムの実映像で立体に見えるよ！</p>
 
   <div class="role-grid">
     <button class="role" id="roleCam" type="button">
@@ -247,7 +246,7 @@
       <div class="head"><b>詳細一覧（近い順）</b><span id="camInfoLine"></span></div>
       <div id="viewDetList" class="det-list"><div class="empty">まだ何も見つけてないよ！</div></div>
     </div>
-    <div class="hintbar">ピンチで拡大・縮小／目盛りは1mごと／前だけ見えるよ</div>
+    <div class="hintbar">床は撮影側の実映像だよ／ピンチで拡大・縮小／目盛りは1mごと</div>
   </div>
 </section>
 
@@ -613,6 +612,8 @@ function onMessage(topic, data){
     lastPeerAt = Date.now();
     peerInfo = data;
     if (role === "view" && data.fov) viewFov = clamp(numOr(data.fov, 72), 50, 130);
+    if (role === "view" && data.pitch != null)
+      livePitch = clamp(numOr(data.pitch, 12), -5, 55);
   } else if (topic === topicDet && role === "view"){
     lastPeerAt = Date.now();
     onDetections(data);
@@ -621,10 +622,11 @@ function onMessage(topic, data){
     onLiveImage(data);
   }
 }
-function publish(topic, obj){
+function publish(topic, obj, single){
   if (!roomKey) return false;
   obj._s = sessionId; obj._q = ++msgSeq;
   var targets = mqttClients.filter(function(c){ return c.connected; });
+  if (single && targets.length > 1) targets = [targets[0]];
   if (!targets.length) return false;
   encryptJson(obj).then(function(text){
     var sent = false;
@@ -641,6 +643,7 @@ function sendPresence(){
     info.dir = "front"; info.fov = currentFov; info.lens = currentLabel;
     info.ultra = isUltraWide; info.zoom = currentZoom;
     info.res = camResText; info.fps = Math.round(fpsNow*10)/10;
+    info.pitch = Math.round(camPitch*10)/10;
     info.model = modelState; info.dets = lastSentDetCount;
   }
   publish(topicPresence, info);
@@ -776,19 +779,43 @@ $("demoPubBtn").onclick = function(){
 
 var frameTimer = null, lastFrameSentAt = 0;
 var frameCanvas = document.createElement("canvas");
-/* 小さめ・低フレームレートで映像も送るよ（確認側で半透明に重なるよ） */
+/* カメラの傾き（下向きが+）。床の射影変換に使うよ。
+   加速度センサーから出すから、持ち方・付け方に自動で合うよ */
+var camPitch = 12, camPitchSeen = false;
+function onDeviceMotion(e){
+  var a = e.accelerationIncludingGravity;
+  if (!a || a.x == null || a.y == null || a.z == null) return;
+  var mag = Math.sqrt(a.x*a.x + a.y*a.y + a.z*a.z);
+  if (mag < 5 || mag > 15) return;
+  var sinP = clamp((facing === "user" ? -a.z : a.z) / mag, -1, 1);
+  var p = clamp(Math.asin(sinP) * 180/Math.PI, -10, 60);
+  camPitch = camPitchSeen ? camPitch * 0.82 + p * 0.18 : p;
+  camPitchSeen = true;
+}
+/* 実際のカメラ映像をそのまま送るよ。確認側で床の部分だけを
+   射影変換して床面に貼るから、床は本物の画像になるよ */
 function captureAndSendFrame(){
   if (!active || role !== "cam" || demoPub) return;
   if (Date.now() - lastPeerAt > 8000) return;   /* 見る人がいない時は送らないよ */
   var now = Date.now();
-  var interval = lastSentDetCount > 0 ? 450 : 1200;
-  if (now - lastFrameSentAt < interval) return;
+  if (now - lastFrameSentAt < 300) return;      /* 約3fpsでリアルタイム感を保つよ */
   var v = $("video");
   if (!v.videoWidth || v.readyState < 2) return;
-  frameCanvas.width = 288; frameCanvas.height = 216;
-  frameCanvas.getContext("2d").drawImage(v, 0, 0, 288, 216);
-  var b64 = frameCanvas.toDataURL("image/jpeg", 0.45).split(",")[1];
-  if (b64 && b64.length < 70000 && publish(topicImg, {img:b64, t:now}))
+  var w = Math.min(480, v.videoWidth);
+  var h = Math.round(w * v.videoHeight / v.videoWidth);
+  frameCanvas.width = w; frameCanvas.height = h;
+  frameCanvas.getContext("2d").drawImage(v, 0, 0, w, h);
+  var b64 = frameCanvas.toDataURL("image/jpeg", 0.52).split(",")[1];
+  if (b64 && b64.length > 110000){
+    /* 大きすぎたら少し小さくして送り直すよ */
+    var w2 = 384, h2 = Math.round(w2 * v.videoHeight / v.videoWidth);
+    frameCanvas.width = w2; frameCanvas.height = h2;
+    frameCanvas.getContext("2d").drawImage(v, 0, 0, w2, h2);
+    b64 = frameCanvas.toDataURL("image/jpeg", 0.42).split(",")[1];
+  }
+  if (b64 && b64.length < 140000 &&
+      publish(topicImg, {img:b64, t:now, fov:currentFov,
+                         pitch:Math.round(camPitch*10)/10}, true))
     lastFrameSentAt = now;
 }
 function startCameraSide(){
@@ -797,11 +824,13 @@ function startCameraSide(){
   openCamera();
   loadModel(false);
   clearInterval(frameTimer);
-  frameTimer = setInterval(captureAndSendFrame, 150);
+  frameTimer = setInterval(captureAndSendFrame, 90);
+  window.addEventListener("devicemotion", onDeviceMotion);
 }
 function stopCameraSide(){
   detecting = false; detectGen++; demoPub = false;
   clearInterval(frameTimer); frameTimer = null;
+  window.removeEventListener("devicemotion", onDeviceMotion);
   $("demoPubBtn").textContent = "🧪 デモ送信 OFF";
   stopDemoPublish();
   if (stream){ stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; }
@@ -1270,7 +1299,7 @@ function startDemoPublish(){
     publish(topicDet, {dir:"front", fov:currentFov, t:Date.now(), dets:dets});
     if (Date.now() - lastFrameSentAt > 700){
       lastFrameSentAt = Date.now();
-      publish(topicImg, {img:demoImageB64(), t:Date.now()});
+      publish(topicImg, {img:demoImageB64(), t:Date.now(), fov:120, pitch:12}, true);
     }
   }, 180);
 }
@@ -1284,33 +1313,62 @@ var lastDataAt = 0, viewRaf = null, demoView = false, demoViewTimer = null;
 var viewFov = 72;
 var detailOpen = false, lastDetailRenderAt = 0;
 var liveImg = null, liveImgAt = 0, liveBadgeShown = false;
+var livePitch = 12;   /* 撮影側カメラの下向きの傾き（度） */
 function onLiveImage(data){
   var b64 = data && data.img;
-  if (typeof b64 !== "string" || b64.length > 90000 ||
+  if (typeof b64 !== "string" || b64.length > 170000 ||
       !/^[A-Za-z0-9+/=]+$/.test(b64)) return;
+  if (data.pitch != null) livePitch = clamp(numOr(data.pitch, 12), -5, 55);
+  if (data.fov) viewFov = clamp(numOr(data.fov, 72), 50, 130);
   var img = new Image();
   img.onload = function(){ liveImg = img; liveImgAt = Date.now(); };
   img.src = "data:image/jpeg;base64," + b64;
 }
-/* デモ用の絵（本物の映像じゃないよ。切り抜き表示を試すためだよ） */
+/* デモ映像（本物の映像じゃないよ）。床の部分は、確認側の射影変換と
+   ちょうど合う地面の絵から作るから、貼り付けが合ってるか確認できるよ */
 var demoImgCache = "";
 function demoImageB64(){
   if (demoImgCache) return demoImgCache;
-  var c = document.createElement("canvas"); c.width = 480; c.height = 360;
+  var W = 480, H = 360;
+  var c = document.createElement("canvas"); c.width = W; c.height = H;
   var x = c.getContext("2d");
-  var g = x.createLinearGradient(0,0,0,360);
-  g.addColorStop(0,"#7fb2d9"); g.addColorStop(.55,"#cfe3ee"); g.addColorStop(.56,"#5a5e63"); g.addColorStop(1,"#33363b");
-  x.fillStyle = g; x.fillRect(0,0,480,360);
-  x.fillStyle = "#e8e8e8";
-  x.beginPath(); x.moveTo(228,360); x.lineTo(238,205); x.lineTo(244,205); x.lineTo(258,360); x.fill();
-  x.fillStyle = "#b03a2e"; roundRect(x,300,150,110,62,12); x.fill();
-  x.fillStyle = "#7b241c"; roundRect(x,322,128,66,34,10); x.fill();
-  x.fillStyle = "#2e6da4"; roundRect(x,60,158,96,54,12); x.fill();
-  x.fillStyle = "#1b4f72"; roundRect(x,80,138,56,30,9); x.fill();
-  x.fillStyle = "#f5c542"; x.beginPath(); x.arc(240,118,17,0,7); x.fill();
-  x.fillStyle = "#27ae60"; roundRect(x,222,134,36,74,14); x.fill();
-  x.fillStyle = "#222"; x.font = "bold 22px sans-serif"; x.fillText("デモ映像", 16, 34);
-  demoImgCache = c.toDataURL("image/jpeg", 0.6).split(",")[1];
+  var img = x.createImageData(W, H), px = img.data;
+  var tanH = Math.tan(120*Math.PI/360), tanV = tanH/(W/H);
+  var p = 12*Math.PI/180, cosP = Math.cos(p), sinP = Math.sin(p), camH = 1.2;
+  for (var j=0;j<H;j++){
+    var up = (1 - 2*(j+0.5)/H) * tanV;
+    var dirY = up*cosP - sinP, dirZ = up*sinP + cosP;
+    for (var i=0;i<W;i++){
+      var o = (j*W + i) * 4, r, g, b;
+      if (dirY < -0.015){
+        var t = camH / -dirY;
+        var gx = ((2*(i+0.5)/W - 1) * tanH) * t, gz = dirZ * t;
+        var hash = Math.abs(Math.sin(Math.floor(gx*7)*127.1 +
+                                     Math.floor(gz*7)*311.7) * 43758.5) % 1;
+        var base = 62 + hash*22 - Math.min(18, gz*0.7);
+        r = base; g = base+2; b = base+6;
+        if (Math.abs(Math.abs(gx) - 1.8) < 0.07){ r = 205; g = 208; b = 210; }
+        if (Math.abs(gx) < 0.06 && gz % 3 < 1.5){ r = 220; g = 205; b = 120; }
+        if (gz % 5 < 0.09 && Math.abs(gx) < 5.6){ r += 45; g += 45; b += 45; }
+      } else {
+        var k = j/H;
+        r = 120 + k*70; g = 165 + k*55; b = 205 + k*35;
+      }
+      px[o] = r; px[o+1] = g; px[o+2] = b; px[o+3] = 255;
+    }
+  }
+  x.putImageData(img, 0, 0);
+  /* デモの物（位置はデモ検出のbboxに合わせてるよ） */
+  x.fillStyle = "#b03a2e"; roundRect(x,298,126,110,60,12); x.fill();
+  x.fillStyle = "#7b241c"; roundRect(x,320,104,66,34,10); x.fill();
+  x.fillStyle = "#2e6da4"; roundRect(x,58,137,96,52,12); x.fill();
+  x.fillStyle = "#1b4f72"; roundRect(x,78,117,56,30,9); x.fill();
+  x.fillStyle = "#f5c542"; x.beginPath(); x.arc(240,112,15,0,7); x.fill();
+  x.fillStyle = "#27ae60"; roundRect(x,224,126,32,68,13); x.fill();
+  x.fillStyle = "rgba(0,0,0,.55)"; roundRect(x,10,10,150,30,8); x.fill();
+  x.fillStyle = "#fff"; x.font = "bold 17px sans-serif";
+  x.fillText("デモ映像", 20, 31);
+  demoImgCache = c.toDataURL("image/jpeg", 0.62).split(",")[1];
   return demoImgCache;
 }
 
@@ -1385,7 +1443,7 @@ $("demoBtn").onclick = function(){
       peerInfo = {role:"cam", lens:"camera2 2, facing back（デモ）", fov:120,
                   ultra:true, zoom:0.5, res:"1280×960", fps:12.5,
                   model:"使えるよ！（軽量モデル・リアルタイム優先）"};
-      onLiveImage({img:demoImageB64()});
+      onLiveImage({img:demoImageB64(), fov:120, pitch:12});
       onDetections({dir:"front", fov:120, dets:[
         {type:"car", name:"車", score:93, cx:0.74, dist:8 + Math.sin(t*0.5)*3,
          vel:Math.cos(t*0.5)*1.5, sizeW:1.8, sizeH:1.5, bbox:[0.62,0.35,0.23,0.24]},
@@ -1593,15 +1651,14 @@ function drawObject(ctx, o, x, y, s, now, showCrop){
   } else if (o.type === "wall"){
     var ww = clamp((o.sizeW || 2.2), 1.2, 3.6)*s;
     var wl = clamp(o.sizeH || 0.85, 0.4, 2.5)*s*0.52;
+    var depth = 0.35*s*TILT;
+    ctx.fillStyle = dark;
+    roundRect(ctx,-ww/2,-wl,ww,wl+depth,5); ctx.fill();
     ctx.fillStyle = body;
     roundRect(ctx,-ww/2,-wl,ww,wl,5); ctx.fill();
-    ctx.save(); roundRect(ctx,-ww/2,-wl,ww,wl,5); ctx.clip();
-    ctx.strokeStyle = dark; ctx.lineWidth = 4;
-    for (var i=-ww;i<ww;i+=14){ ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i+wl,-wl); ctx.stroke(); }
-    ctx.restore();
-    ctx.fillStyle = dark;
+    ctx.fillStyle = c.cls ? "#f2c063" : "#dde1e7";
     roundRect(ctx,-ww/2,-wl-0.16*s,ww,0.18*s,4); ctx.fill();
-    topY = -wl - 0.18*s; labelY = 20;
+    topY = -wl - 0.18*s; labelY = depth + 20;
   } else {
     var dims = {car:[1.85,4.5,1.5], truck:[2.2,6.5,2.8], bus:[2.4,9,3.0], bike:[0.7,1.9,1.1]}[o.type] || [1.85,4.5,1.5];
     var w = dims[0]*s, h = dims[1]*s*TILT, lift2 = dims[2]*s*0.4;
@@ -1641,6 +1698,104 @@ function drawObject(ctx, o, x, y, s, now, showCrop){
   ctx.restore();
 }
 
+/* ---------- 実映像の床を床面に貼る（射影変換） ----------
+   撮影側カメラ（高さ約1.2m・下向き livePitch 度・画角 viewFov）で
+   映った床の各点が、俯瞰表示のどこに来るかを計算して、
+   地面を細かい四角に分けて実画像を貼り付けるよ。
+   模様や作り物の床は描かないよ。映ってない範囲は暗いままだよ */
+var CAM_HEIGHT = 1.2;
+var floorCache = null, floorCacheKey = "";
+function groundToImageUV(X, Z, tanH, tanV, sinP, cosP){
+  var D = CAM_HEIGHT*sinP + Z*cosP;          /* カメラの向き方向の奥行き */
+  var U = -CAM_HEIGHT*cosP + Z*sinP;         /* カメラの上方向 */
+  if (D < 0.15) return null;
+  return [0.5 + 0.5*(X/D)/tanH, 0.5 - 0.5*(U/D)/tanV];
+}
+function texTriangle(ctx, img, d0, d1, d2, s0, s1, s2){
+  var x0=d0[0],y0=d0[1],x1=d1[0],y1=d1[1],x2=d2[0],y2=d2[1];
+  var u0=s0[0],v0=s0[1],u1=s1[0],v1=s1[1],u2=s2[0],v2=s2[1];
+  var d = u0*(v2-v1) - u1*v2 + v1*u2 + (u1-u2)*v0;
+  if (!d) return;
+  var a  = -(v0*(x2-x1) - v1*x2 + v2*x1 + (v1-v2)*x0)/d;
+  var b  =  (v1*y2 + v0*(y1-y2) - v2*y1 + (v2-v1)*y0)/d;
+  var cc =  (u0*(x2-x1) - u1*x2 + u2*x1 + (u1-u2)*x0)/d;
+  var dd = -(u1*y2 + u0*(y1-y2) - u2*y1 + (u2-u1)*y0)/d;
+  var e  =  (u0*(v2*x1 - v1*x2) + v0*(u1*x2 - u2*x1) + (u2*v1 - u1*v2)*x0)/d;
+  var f  =  (u0*(v2*y1 - v1*y2) + v0*(u1*y2 - u2*y1) + (u2*v1 - u1*v2)*y0)/d;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.lineTo(x2,y2); ctx.closePath();
+  ctx.clip();
+  ctx.transform(a,b,cc,dd,e,f);
+  ctx.drawImage(img, 0, 0);
+  ctx.restore();
+}
+function renderFloor(W, H, cx, cy, s, dpr){
+  if (!floorCache) floorCache = document.createElement("canvas");
+  var c = floorCache;
+  c.width = Math.round(W*dpr); c.height = Math.round(H*dpr);
+  var ctx = c.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  var iw = liveImg.naturalWidth, ih = liveImg.naturalHeight;
+  var tanH = Math.tan(viewFov*Math.PI/360);
+  var tanV = tanH / (iw/ih);
+  var pr = livePitch*Math.PI/180, sinP = Math.sin(pr), cosP = Math.cos(pr);
+  var half = viewFov/2 * 0.985;
+  var cols = [], b;
+  for (b = -half; b < half; b += 6) cols.push(b);
+  cols.push(half);
+  var zMax = Math.min(30, (cy + 60)/(s*TILT), viewRange*1.7 + 4);
+  var rows = [], z = 0.55;
+  while (z < zMax){ rows.push(z); z = z*1.24 + 0.07; }
+  rows.push(zMax);
+  /* 地面の格子点 → 画面座標と実画像のUVを先に全部出すよ */
+  var grid = rows.map(function(Z){
+    return cols.map(function(bearing){
+      var X = Z * Math.tan(bearing*Math.PI/180);
+      var uv = groundToImageUV(X, Z, tanH, tanV, sinP, cosP);
+      return {x:cx + X*s, y:cy - Z*s*TILT, uv:uv};
+    });
+  });
+  for (var rI=0; rI<grid.length-1; rI++){
+    for (var cI=0; cI<cols.length-1; cI++){
+      var q = [grid[rI][cI], grid[rI][cI+1], grid[rI+1][cI+1], grid[rI+1][cI]];
+      var ok = true;
+      for (var k=0;k<4;k++){
+        var uv = q[k].uv;
+        /* 実画像に映ってない点を含む四角は描かないよ（暗いまま） */
+        if (!uv || uv[0] < -0.01 || uv[0] > 1.01 || uv[1] < -0.01 || uv[1] > 1.005){
+          ok = false; break;
+        }
+      }
+      if (!ok) continue;
+      var src = q.map(function(pt){
+        return [clamp(pt.uv[0],0,1)*iw, clamp(pt.uv[1],0,1)*ih];
+      });
+      var dst = q.map(function(pt){ return [pt.x, pt.y]; });
+      texTriangle(ctx, liveImg, dst[0], dst[1], dst[2], src[0], src[1], src[2]);
+      texTriangle(ctx, liveImg, dst[0], dst[2], dst[3], src[0], src[2], src[3]);
+    }
+  }
+  return c;
+}
+function drawFloorImage(ctx, W, H, cx, cy, s, dpr, now){
+  if (!liveImg || now - liveImgAt > 3500) return false;
+  var key = [liveImgAt, Math.round(W), Math.round(H), Math.round(cx),
+             Math.round(cy), Math.round(s*10), viewFov,
+             Math.round(livePitch*2), dpr].join("|");
+  if (key !== floorCacheKey){
+    floorCacheKey = key;
+    renderFloor(W, H, cx, cy, s, dpr);
+  }
+  /* 古くなったら少しずつ暗くして、止まってるのが分かるようにするよ */
+  var age = now - liveImgAt;
+  ctx.save();
+  ctx.globalAlpha = age < 1600 ? 1 : clamp(1 - (age-1600)/1900, 0.25, 1);
+  ctx.drawImage(floorCache, 0, 0, W, H);
+  ctx.restore();
+  return true;
+}
+
 function drawTopView(){
   viewRaf = requestAnimationFrame(drawTopView);
   var stage = $("viewStage"), c = $("topCanvas");
@@ -1655,7 +1810,7 @@ function drawTopView(){
   ctx.setTransform(dpr,0,0,dpr,0,0);
   var now = Date.now();
 
-  ctx.fillStyle = "#1d1f23"; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle = "#131416"; ctx.fillRect(0,0,W,H);
   viewRange += (targetRange - viewRange) * 0.18;
   if (Math.abs(targetRange - viewRange) < 0.01) viewRange = targetRange;
   var cx = W/2;
@@ -1676,49 +1831,28 @@ function drawTopView(){
     ctx.closePath();
   }
 
-  /* リアルタイム映像を半透明で前の範囲に重ねるよ */
-  var imgFresh = liveImg && now - liveImgAt < 3500;
-  if (imgFresh){
-    ctx.save(); wedgePath(); ctx.clip();
-    var iw = liveImg.naturalWidth, ih = liveImg.naturalHeight;
-    var sc = Math.max(W/iw, (oy+20)/ih);
-    ctx.globalAlpha = 0.32;
-    ctx.drawImage(liveImg, (W-iw*sc)/2, oy+20-ih*sc, iw*sc, ih*sc);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = "rgba(18,19,22,.42)"; ctx.fillRect(0,0,W,oy+20);
-    ctx.restore();
-  }
+  /* 床は撮影側の実映像そのものだよ（射影変換で床面に貼るよ） */
+  var imgFresh = drawFloorImage(ctx, W, H, cx, cy, s, dpr, now);
   var showLive = !!imgFresh;
   if (showLive !== liveBadgeShown){
     liveBadgeShown = showLive;
     $("liveBadge").classList.toggle("hidden", !showLive);
   }
 
-  /* 道路と1m目盛り */
-  ctx.fillStyle = "rgba(52,55,62,.55)";
-  ctx.fillRect(cx - 5.6*s, 0, 11.2*s, H);
+  /* 1mごとの薄い格子（距離の目盛りだよ。床の模様じゃないよ） */
   ctx.lineWidth = 1;
   for (var gx = -24; gx <= 24; gx++){
     var px = cx + gx*s;
     if (px < 0 || px > W) continue;
-    ctx.strokeStyle = gx % 5 === 0 ? "rgba(255,255,255,.13)" : "rgba(255,255,255,.05)";
+    ctx.strokeStyle = gx % 5 === 0 ? "rgba(255,255,255,.10)" : "rgba(255,255,255,.035)";
     ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
   }
   for (var gd = -8; gd <= 32; gd++){
     var py = cy - gd*s*TILT;
     if (py < 0 || py > H) continue;
-    ctx.strokeStyle = gd % 5 === 0 ? "rgba(255,255,255,.13)" : "rgba(255,255,255,.05)";
+    ctx.strokeStyle = gd % 5 === 0 ? "rgba(255,255,255,.10)" : "rgba(255,255,255,.035)";
     ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
   }
-  ctx.strokeStyle = "rgba(255,255,255,.3)"; ctx.lineWidth = 2;
-  [-5.6, 5.6].forEach(function(lx){
-    ctx.beginPath(); ctx.moveTo(cx + lx*s, 0); ctx.lineTo(cx + lx*s, H); ctx.stroke();
-  });
-  ctx.strokeStyle = "rgba(255,255,255,.42)"; ctx.setLineDash([16,20]);
-  [-1.9, 1.9].forEach(function(lx){
-    ctx.beginPath(); ctx.moveTo(cx + lx*s, -((now/28) % 36)); ctx.lineTo(cx + lx*s, H); ctx.stroke();
-  });
-  ctx.setLineDash([]);
 
   /* 1mごとの輪（楕円）。5mごとは太くて数字つきだよ */
   ctx.textAlign = "left";
@@ -1741,7 +1875,7 @@ function drawTopView(){
   ctx.lineTo(wedge[1][0],wedge[1][1]);
   ctx.lineTo(wedge[2][0],wedge[2][1]);
   ctx.closePath();
-  ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fill("evenodd");
+  ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fill("evenodd");
   ctx.strokeStyle = "rgba(120,190,255,.55)"; ctx.lineWidth = 2; ctx.setLineDash([7,8]);
   ctx.beginPath(); ctx.moveTo(ox,oy); ctx.lineTo(wedge[1][0],wedge[1][1]); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(ox,oy); ctx.lineTo(wedge[2][0],wedge[2][1]); ctx.stroke();
