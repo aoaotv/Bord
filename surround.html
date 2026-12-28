@@ -46,14 +46,21 @@
   .how ol{margin:0;padding-left:22px;color:var(--sub);line-height:1.9;font-size:14px}
   .how .note{color:var(--sub);font-size:13px;line-height:1.7;margin:12px 0 0}
 
-  /* ---------- 共通バー ---------- */
-  .topbar{display:flex;align-items:center;gap:10px;padding:12px 14px;flex-wrap:wrap}
+  /* ---------- 共通バー・状態 ---------- */
+  .topbar{display:flex;align-items:center;gap:8px;padding:12px 14px;flex-wrap:wrap}
   .pill{display:inline-flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--line);
     border-radius:999px;padding:7px 13px;font-size:13px;font-weight:700;min-height:36px}
   .dot{width:10px;height:10px;border-radius:50%;background:var(--warn);flex:0 0 auto}
   .dot.ok{background:var(--ok)} .dot.bad{background:var(--bad)}
   .topbar .spacer{flex:1}
   .topbar button{min-height:40px;padding:8px 14px;border-radius:999px;font-size:14px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:14px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:13px;line-height:1.55}
+  .stat b{display:block;color:var(--sub);font-size:12px;margin-bottom:2px}
+  .stat .v{font-weight:800;font-variant-numeric:tabular-nums;word-break:break-all}
+  .errbar{display:flex;gap:10px;align-items:center;background:#3a1717;border:1px solid #7a2b2b;
+    border-radius:16px;padding:12px 14px;margin-top:14px;font-size:14px;line-height:1.6}
+  .errbar button{flex:0 0 auto;min-height:42px;background:#7a2b2b;color:#fff}
 
   /* ---------- 撮影側 ---------- */
   #camWrap{max-width:820px;margin:0 auto;padding:0 14px 30px}
@@ -66,34 +73,56 @@
   .lens-field{margin-top:14px}
   .lens-field label{display:block;font-size:13px;color:var(--sub);margin-bottom:7px;font-weight:700}
   #lensInfo{color:var(--sub);font-size:13px;line-height:1.6;margin:8px 2px 0}
+  #lensInfo.ok{color:var(--ok);font-weight:700}
   .front-note{display:flex;align-items:center;gap:10px;background:#16222f;border:1px solid #294766;
     border-radius:16px;padding:13px 15px;margin-top:14px;font-size:14px;line-height:1.6}
   .front-note .arrow{font-size:24px;line-height:1}
-  #detList{margin-top:16px;display:flex;flex-direction:column;gap:8px}
-  .det{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);
-    border-radius:14px;padding:11px 14px;font-size:15px}
-  .det .dist{margin-left:auto;font-weight:800;font-variant-numeric:tabular-nums}
-  .empty{color:var(--sub);text-align:center;padding:18px;font-size:14px}
+  h2.list-title{font-size:15px;margin:20px 0 8px}
+  .det-list{display:flex;flex-direction:column;gap:8px}
+  .det{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);
+    border-radius:14px;padding:10px 13px;font-size:14px;line-height:1.5}
+  .det .main{flex:1;min-width:0}
+  .det .sub{color:var(--sub);font-size:12.5px}
+  .det .dist{font-weight:800;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+  .badge{flex:0 0 auto;font-size:11px;font-weight:800;border-radius:999px;padding:4px 7px;background:#2b2e35;color:var(--sub);white-space:nowrap}
+  .badge.near{background:#4a3a10;color:#ffd166}
+  .badge.warn{background:#553207;color:#ffb020}
+  .badge.danger{background:#5c1616;color:#ff8a8a}
+  .empty{color:var(--sub);text-align:center;padding:16px;font-size:14px}
 
   /* ---------- 確認側 ---------- */
   #viewWrap{display:flex;flex-direction:column;height:100dvh}
   #viewStage{position:relative;flex:1;min-height:0;background:#26282c}
-  #topCanvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-  #waitMsg{position:absolute;left:50%;top:18px;transform:translateX(-50%);background:rgba(10,11,13,.82);
-    border:1px solid var(--line);border-radius:999px;padding:10px 18px;font-size:14px;font-weight:700;
-    white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
-  #alertMsg{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(120,20,20,.9);
-    border-radius:999px;padding:11px 20px;font-size:15px;font-weight:800;white-space:nowrap}
-  .legend{display:flex;gap:14px;flex-wrap:wrap;padding:10px 16px;background:#141518;
-    border-top:1px solid var(--line);font-size:13px;color:var(--sub);align-items:center}
+  #topCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  #zoomCtl{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:5px;z-index:3}
+  #zoomCtl button{min-height:38px;min-width:50px;padding:7px 9px;border-radius:12px;
+    background:rgba(20,21,24,.88);border:1px solid var(--line);font-size:14px}
+  #zoomCtl button.sel{background:var(--accent);color:#06121f}
+  #zoomLabel{text-align:center;font-size:12px;font-weight:800;color:var(--text);
+    background:rgba(20,21,24,.88);border:1px solid var(--line);border-radius:10px;padding:4px}
+  #waitMsg{position:absolute;left:10px;top:10px;background:rgba(10,11,13,.85);
+    border:1px solid var(--line);border-radius:999px;padding:10px 16px;font-size:14px;font-weight:700;
+    white-space:nowrap;max-width:calc(100% - 84px);overflow:hidden;text-overflow:ellipsis}
+  #alertMsg{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:rgba(120,20,20,.92);
+    border-radius:999px;padding:11px 20px;font-size:15px;font-weight:800;white-space:nowrap;max-width:94vw}
+  #alertMsg.warn{background:rgba(120,70,5,.92)}
+  #detailPanel{background:#141518;border-top:1px solid var(--line);padding:10px 14px 12px;
+    max-height:24dvh;overflow-y:auto;flex:0 1 auto;min-height:0}
+  #detailPanel .head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+  #detailPanel .head b{font-size:14px}
+  #camInfoLine{color:var(--sub);font-size:12.5px}
+  #detailPanel .det{background:#1d1f24}
+  .legend{display:flex;gap:8px 12px;flex-wrap:wrap;padding:8px 14px;background:#141518;
+    border-top:1px solid var(--line);font-size:12px;color:var(--sub);align-items:center;flex:0 0 auto}
   .legend i{display:inline-block;width:14px;height:14px;border-radius:4px;background:#c9ccd2;
     vertical-align:-2px;margin-right:5px}
   .legend i.person{border-radius:50%;background:#e8eaee}
   .legend i.wall{background:repeating-linear-gradient(45deg,#9aa0aa 0 3px,#555b64 3px 6px)}
   @media (max-width:520px){
     .pill{font-size:12px;padding:6px 10px}
-    .topbar{gap:7px;padding:10px}
+    .topbar{gap:6px;padding:10px}
     .topbar button{font-size:13px;padding:7px 11px}
+    .stats{grid-template-columns:1fr 1fr}
   }
 </style>
 </head>
@@ -117,7 +146,7 @@
   </div>
 
   <div class="field">
-    <label for="roomInput">部屋コード（2台で同じにしてね！1文字でも使えるよ！）</label>
+    <label for="roomInput">部屋コード（2台で同じにしてね！1文字でも使えるよ！大文字・小文字は同じ扱いだよ！）</label>
     <div class="room-row">
       <input id="roomInput" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="1文字でもOKだよ！">
       <button id="diceBtn" type="button">🎲 作る</button>
@@ -132,13 +161,13 @@
     <h2>使い方</h2>
     <ol>
       <li>2台ともこのページを開く</li>
-      <li>同じ部屋コードを入れる</li>
-      <li>1台は「撮影用」でカメラを許可して、前に付けて前向きにする（超広角レンズがあれば自動で選ぶよ！レンズは撮影画面で変えられるよ！）</li>
+      <li>同じ部屋コードを入れる（開始後の「確認コード」が2台で同じなら同じ部屋だよ！）</li>
+      <li>1台は「撮影用」でカメラを許可して、前に付けて前向きにする（Pixel 7aの超広角 約120°を自動で探して優先するよ！レンズは撮影画面で変えられるよ！）</li>
       <li>もう1台は「周囲確認用」にする</li>
     </ol>
     <p class="note">送るデータは部屋コードで暗号化されるよ！1文字でも使えるけど、短いコードは当てられやすいから、外で使うときは「作る」の長いコードが安全だよ！
     カメラは1個だけだから、見えるのは前だけだよ！後ろや横は表示されないよ！
-    距離は見えている大きさからの目安だよ！運転中の確認には使わないでね！</p>
+    接続が切れたら自動でつなぎ直すよ！距離は見えている大きさからの目安だよ！運転中の確認には使わないでね！</p>
   </section>
 </main>
 
@@ -147,8 +176,9 @@
   <div class="topbar">
     <span class="pill"><span class="dot" id="camDot"></span><span id="camStatus">接続中…</span></span>
     <span class="pill" id="camRoom"></span>
-    <span class="pill">⬆️ 前向きカメラ1個</span>
+    <span class="pill" id="camPeer">確認側: まだいないよ</span>
     <span class="spacer"></span>
+    <button id="camReconnect" type="button">🔁 つなぎ直す</button>
     <button id="camBack" type="button">← 戻る</button>
   </div>
   <div id="camWrap">
@@ -157,13 +187,14 @@
       <canvas id="overlay"></canvas>
       <div class="msg" id="camMsg">カメラの準備をしているよ…</div>
     </div>
+    <div class="errbar hidden" id="camErr"><span id="camErrText"></span><button id="camRetry" type="button">開き直す</button></div>
 
-    <div class="front-note"><span class="arrow">⬆️</span><span>このスマホを<b>前</b>に付けて、カメラを<b>前向き</b>にしてね！見えるのは前だけだよ！</span></div>
+    <div class="front-note"><span class="arrow">⬆️</span><span>このスマホを<b>前</b>に付けて、カメラを<b>前向き</b>にしてね！見えるのは前だけだよ！人は見つけたらすぐ送るよ！</span></div>
 
     <div class="lens-field">
       <label for="lensSelect">レンズ（広角）</label>
       <select id="lensSelect">
-        <option value="">🌐 自動（超広角を優先するよ！）</option>
+        <option value="">🌐 自動（超広角 約120°を優先するよ！）</option>
       </select>
       <p id="lensInfo">カメラを開くと、使えるレンズが出るよ！</p>
     </div>
@@ -173,7 +204,18 @@
       <button id="demoPubBtn" type="button">🧪 デモ送信 OFF</button>
     </div>
 
-    <div id="detList"><div class="empty">まだ何も見つけてないよ！</div></div>
+    <div class="stats">
+      <div class="stat"><b>検出モデル</b><span class="v" id="stModel">読み込み中…</span></div>
+      <div class="stat"><b>検出の速さ</b><span class="v" id="stFps">—</span></div>
+      <div class="stat"><b>見つけた数（生→送信）</b><span class="v" id="stCount">—</span></div>
+      <div class="stat"><b>最後に送った時刻</b><span class="v" id="stSent">まだだよ</span></div>
+      <div class="stat"><b>カメラ</b><span class="v" id="stCam">—</span></div>
+      <div class="stat"><b>相手（確認側）</b><span class="v" id="stPeer">まだいないよ</span></div>
+    </div>
+    <div class="errbar hidden" id="modelErr"><span id="modelErrText"></span><button id="modelRetry" type="button">読み直す</button></div>
+
+    <h2 class="list-title">見つけたもの（近い順）</h2>
+    <div id="detList" class="det-list"><div class="empty">まだ何も見つけてないよ！</div></div>
   </div>
 </section>
 
@@ -183,21 +225,38 @@
     <div class="topbar">
       <span class="pill"><span class="dot" id="viewDot"></span><span id="viewStatus">接続中…</span></span>
       <span class="pill" id="viewRoom"></span>
+      <span class="pill" id="viewPeer">撮影側: まだいないよ</span>
       <span class="pill" id="viewCount">0 個</span>
       <span class="spacer"></span>
+      <button id="detailBtn" type="button">📋 詳細一覧</button>
       <button id="demoBtn" type="button">🧪 デモ</button>
+      <button id="viewReconnect" type="button">🔁 つなぎ直す</button>
       <button id="viewBack" type="button">← 戻る</button>
     </div>
     <div id="viewStage">
       <canvas id="topCanvas"></canvas>
+      <div id="zoomCtl">
+        <button id="zoomIn" type="button" aria-label="拡大">＋</button>
+        <div id="zoomLabel">10m</div>
+        <button id="zoomOut" type="button" aria-label="縮小">－</button>
+        <button class="zoomPreset" data-range="5" type="button">近く5m</button>
+        <button class="zoomPreset sel" data-range="10" type="button">10m</button>
+        <button class="zoomPreset" data-range="20" type="button">遠く20m</button>
+      </div>
       <div id="waitMsg">撮影側のスマホを待ってるよ…</div>
       <div id="alertMsg" class="hidden">⚠️ 近くに何かあるよ！</div>
+    </div>
+    <div id="detailPanel">
+      <div class="head"><b>詳細一覧（近い順）</b><span id="camInfoLine"></span></div>
+      <div id="viewDetList" class="det-list"><div class="empty">まだ何も見つけてないよ！</div></div>
     </div>
     <div class="legend">
       <span><i></i>車</span>
       <span><i class="person"></i>人</span>
       <span><i class="wall"></i>壁・障害物</span>
-      <span>円は 5m ごとだよ</span>
+      <span>目盛りは 1m ごと・太い輪は 5m ごと</span>
+      <span>ピンチで拡大・縮小できるよ</span>
+      <span>⬇️ 近づいてる</span>
       <span>⬆️ 前だけ見えるよ</span>
     </div>
   </div>
@@ -210,19 +269,51 @@
 "use strict";
 /* =========================================================
    周囲確認ビュー（単一HTML）
-   2台連携は公開MQTTブローカー＋部屋コード。サーバー不要！
-   撮影側: 前に付けたカメラ1個 → COCO-SSDで検出 → MQTTへ送信
-   確認側: MQTT受信 → 灰色の俯瞰表示（テスラ風）
+   2台連携は公開MQTTブローカー3か所へ同時接続＋部屋コード。
+   どれか1か所でもつながれば届くよ。サーバー不要！
+   撮影側: 前に付けたカメラ1個（Pixel 7a超広角 約120°優先）
+           → COCO-SSD軽量モデルでリアルタイム検出 → 暗号化して送信
+   確認側: 受信 → 灰色の俯瞰表示（テスラ風）＋詳細一覧
    ========================================================= */
-var BROKER = "wss://broker.emqx.io:8084/mqtt";
+var BROKERS = [
+  {name:"EMQX",     url:"wss://broker.emqx.io:8084/mqtt"},
+  {name:"HiveMQ",   url:"wss://broker.hivemq.com:8884/mqtt"},
+  {name:"Mosquitto",url:"wss://test.mosquitto.org:8081/mqtt"}
+];
 var $ = function(id){ return document.getElementById(id); };
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+function pad2(n){ return (n<10?"0":"")+n; }
+function timeText(t){
+  if (!t) return "まだだよ";
+  var d = new Date(t);
+  return pad2(d.getHours())+":"+pad2(d.getMinutes())+":"+pad2(d.getSeconds());
+}
+function agoText(t){
+  if (!t) return "";
+  var s = Math.max(0, Math.round((Date.now()-t)/1000));
+  if (s < 2) return "今";
+  if (s < 60) return s+"秒前";
+  return Math.floor(s/60)+"分"+(s%60)+"秒前";
+}
 
-var role = "view";            // "cam" | "view"
-var room = "";
-var mqttClient = null;
+var role = "view";            /* "cam" | "view" */
+var room = "", roomCheck = "";
+var active = false;           /* 撮影/確認画面にいるか */
+var sessionId = Math.random().toString(16).slice(2,10);
+var msgSeq = 0;
+var mqttClients = [];         /* {name,url,client,connected,createdAt} */
 var topicDet = "", topicPresence = "";
-var roomKey = null;   /* 部屋コードから作るAES-GCM鍵（公開ブローカーでも中身は読めない） */
+var roomKey = null;
+var lastPeerAt = 0, peerInfo = null;   /* 相手の presence */
+var lastSentAt = 0, sentCount = 0;
+var presenceTimer = null, tickerTimer = null, wakeLock = null;
 
+/* ---------- 部屋コードの正規化 ----------
+   「7a」「 7A 」「７ａ」「7-a」は全部同じ部屋になるよ */
+function normalizeRoom(code){
+  return String(code || "").normalize("NFKC").toUpperCase()
+    .replace(/[\s\-_​]/g, "");
+}
 function bufToB64(buf){
   var bytes = new Uint8Array(buf), bin = "";
   for (var i=0;i<bytes.length;i++) bin += String.fromCharCode(bytes[i]);
@@ -233,7 +324,8 @@ function b64ToBuf(b64){
   for (var i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
   return bytes.buffer;
 }
-/* 部屋コード → 鍵と、コードそのものを含まないトピック名を作る
+/* 部屋コード → 鍵と、コードそのものを含まないトピック名を作る。
+   正規化済みコードだけを使うから、表記ゆれでも2台で必ず一致するよ。
    PBKDF2でゆっくり導出するから、コードの総当たりもやりにくいよ */
 function deriveRoom(roomCode){
   var enc = new TextEncoder();
@@ -250,6 +342,7 @@ function deriveRoom(roomCode){
     var base = "ao-surround-view/" + hex.slice(0,32);
     topicDet = base + "/det";
     topicPresence = base + "/presence";
+    roomCheck = hex.slice(0,4);   /* 2台で見比べる確認コード */
     return crypto.subtle.importKey("raw", bytes.slice(0,32), {name:"AES-GCM"}, false,
       ["encrypt","decrypt"]);
   }).then(function(key){ roomKey = key; });
@@ -268,26 +361,77 @@ function decryptJson(text){
   .then(function(pt){ return JSON.parse(new TextDecoder().decode(pt)); });
 }
 
-/* COCOのラベル → 表示の種類 */
-/* rh=本物の高さ(m)、rw=本物の幅(m)。画角と見えている大きさから距離を出すよ */
+/* COCOのラベル → 表示の種類。rh=本物の高さ(m)、rw=本物の幅(m)。
+   min=信頼度しきい値。人は見逃しを減らすため低めだよ */
 var LABEL_MAP = {
-  person:{type:"person", name:"人", rh:1.65, rw:0.45, min:0.38},
-  car:{type:"car", name:"車", rh:1.5, rw:1.8, min:0.38},
-  truck:{type:"truck", name:"トラック", rh:2.8, rw:2.2, min:0.4},
-  bus:{type:"bus", name:"バス", rh:3.0, rw:2.4, min:0.4},
-  bicycle:{type:"bike", name:"自転車", rh:1.1, rw:0.6, min:0.42},
-  motorcycle:{type:"bike", name:"バイク", rh:1.2, rw:0.7, min:0.42},
-  bench:{type:"wall", name:"障害物", rh:0.85, rw:1.8, min:0.5},
-  chair:{type:"wall", name:"障害物", rh:0.9, rw:0.55, min:0.5},
-  "dining table":{type:"wall", name:"障害物", rh:0.75, rw:1.4, min:0.5},
-  couch:{type:"wall", name:"障害物", rh:0.9, rw:2.0, min:0.5},
-  "traffic light":{type:"wall", name:"信号", rh:1.0, rw:0.35, min:0.45},
-  "stop sign":{type:"wall", name:"標識", rh:0.8, rw:0.8, min:0.45},
-  dog:{type:"person", name:"犬", rh:0.55, rw:0.7, min:0.45},
-  cat:{type:"person", name:"猫", rh:0.35, rw:0.45, min:0.5}
+  person:{type:"person", name:"人", rh:1.65, rw:0.45, min:0.25},
+  car:{type:"car", name:"車", rh:1.5, rw:1.8, min:0.32},
+  truck:{type:"truck", name:"トラック", rh:2.8, rw:2.2, min:0.32},
+  bus:{type:"bus", name:"バス", rh:3.0, rw:2.4, min:0.32},
+  train:{type:"bus", name:"電車", rh:3.2, rw:2.8, min:0.35},
+  bicycle:{type:"bike", name:"自転車", rh:1.1, rw:0.6, min:0.32},
+  motorcycle:{type:"bike", name:"バイク", rh:1.2, rw:0.7, min:0.32},
+  dog:{type:"person", name:"犬", rh:0.55, rw:0.7, min:0.35},
+  cat:{type:"person", name:"猫", rh:0.35, rw:0.45, min:0.4},
+  bench:{type:"wall", name:"ベンチ", rh:0.85, rw:1.8, min:0.42},
+  chair:{type:"wall", name:"障害物", rh:0.9, rw:0.55, min:0.45},
+  "dining table":{type:"wall", name:"障害物", rh:0.75, rw:1.4, min:0.45},
+  couch:{type:"wall", name:"障害物", rh:0.9, rw:2.0, min:0.45},
+  "traffic light":{type:"wall", name:"信号", rh:1.0, rw:0.35, min:0.4},
+  "stop sign":{type:"wall", name:"標識", rh:0.8, rw:0.8, min:0.4},
+  "fire hydrant":{type:"wall", name:"消火栓", rh:0.7, rw:0.35, min:0.42},
+  suitcase:{type:"wall", name:"荷物", rh:0.7, rw:0.5, min:0.42},
+  backpack:{type:"wall", name:"リュック", rh:0.5, rw:0.4, min:0.42},
+  umbrella:{type:"wall", name:"傘", rh:0.9, rw:1.0, min:0.42},
+  skateboard:{type:"bike", name:"スケボー", rh:0.25, rw:0.8, min:0.42}
 };
-
-function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+var ICONS = {person:"🚶", car:"🚗", truck:"🚚", bus:"🚌", bike:"🚲", wall:"🧱"};
+function cautionOf(dist){
+  if (dist < 2)   return {cls:"danger", text:"⚠️ すぐ近く"};
+  if (dist < 3.5) return {cls:"warn",   text:"注意"};
+  if (dist < 6)   return {cls:"near",   text:"近い"};
+  return {cls:"", text:"ふつう"};
+}
+function angleText(bearing){
+  var a = Math.round(Math.abs(bearing));
+  if (a <= 5) return "正面";
+  return (bearing < 0 ? "左" : "右") + a + "°";
+}
+function trendText(vel){
+  if (vel == null || Math.abs(vel) < 0.3) return "→ ほぼ同じ距離";
+  if (vel < 0) return "⬇️ 近づいてる " + Math.abs(vel).toFixed(1) + "m/秒";
+  return "⬆️ 離れてる " + vel.toFixed(1) + "m/秒";
+}
+/* 相手のスマホから来た文字は、そのままHTMLに入れないよ */
+function escapeHtml(s){
+  return String(s == null ? "" : s).replace(/[&<>"']/g, function(ch){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch];
+  });
+}
+function numOr(v, fallback){
+  var n = Number(v);
+  return isFinite(n) ? n : fallback;
+}
+/* 詳細一覧の1行（撮影側・確認側共通） */
+function detRowHtml(d){
+  var dist = clamp(numOr(d.dist, 6), 0, 30);
+  var c = cautionOf(dist);
+  var score = d.score == null ? null : clamp(Math.round(numOr(d.score, 0)), 0, 100);
+  var vel = d.vel == null ? null : clamp(numOr(d.vel, 0), -10, 10);
+  var sizeW = d.sizeW == null ? null : clamp(numOr(d.sizeW, 0), 0, 10);
+  return '<div class="det"><span style="font-size:20px">' + (ICONS[d.type]||"•") + '</span>' +
+    '<span class="main"><b>' + escapeHtml(String(d.name || "もの").slice(0, 20)) + '</b>' +
+    (score != null ? '（' + score + '%）' : '') +
+    '<br><span class="sub">' + angleText(clamp(numOr(d.bearing, 0), -90, 90)) +
+    '・' + trendText(vel) +
+    (sizeW ? '・大きさ目安 幅約' + sizeW.toFixed(1) + 'm' : '') + '</span></span>' +
+    '<span class="badge ' + c.cls + '">' + c.text + '</span>' +
+    '<span class="dist">約 ' + dist.toFixed(1) + ' m</span></div>';
+}
+function renderDetRows(el, dets){
+  if (!dets.length){ el.innerHTML = '<div class="empty">まだ何も見つけてないよ！</div>'; return; }
+  el.innerHTML = dets.slice().sort(function(a,b){ return a.dist-b.dist; }).map(detRowHtml).join("");
+}
 
 /* ---------- 開始画面 ---------- */
 function setRole(r){
@@ -298,7 +442,7 @@ function setRole(r){
 $("roleCam").onclick = function(){ setRole("cam"); };
 $("roleView").onclick = function(){ setRole("view"); };
 function makeRoomCode(){
-  var alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; /* 紛らわしい文字なし */
+  var alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   var bytes = new Uint8Array(20);
   crypto.getRandomValues(bytes);
   var code = "";
@@ -319,111 +463,321 @@ $("copyBtn").onclick = function(){
   $("copyBtn").textContent = "✅ コピーしたよ";
   setTimeout(function(){ $("copyBtn").textContent = "📋 コピー"; }, 1600);
 };
-/* URLの #room=123456&role=cam でも開けるようにしておく */
+/* URLの #room=7a&role=cam でも開けるよ。#7a だけでも部屋コードとして読むよ */
 (function(){
-  var m = /room=([^&]{1,32})/.exec(location.hash || "");
-  if (m){ try{ m[1] = decodeURIComponent(m[1]); }catch(e){} }
-  if (m) $("roomInput").value = m[1];
-  if (/role=cam/.test(location.hash || "")) setRole("cam");
+  var hash = (location.hash || "").replace(/^#/, "");
+  var m = /room=([^&]{1,64})/.exec(hash);
+  var code = "";
+  if (m){ code = m[1]; }
+  else if (hash && hash.indexOf("=") < 0){ code = hash; }
+  if (code){
+    try{ code = decodeURIComponent(code); }catch(e){}
+    $("roomInput").value = code;
+  }
+  if (/role=cam/.test(hash)) setRole("cam");
   if (!$("roomInput").value) $("diceBtn").onclick();
 })();
 
 $("startBtn").onclick = function(){
-  /* 1文字でもOK！空白とハイフンだけ取り除いて、英字は大文字にそろえるよ */
-  room = ($("roomInput").value || "").replace(/[\s\-]/g,"").toUpperCase();
+  room = normalizeRoom($("roomInput").value);
   if (room.length < 1){
+    $("roomErr").textContent = "部屋コードを1文字以上入れてね！";
     $("roomErr").classList.remove("hidden"); $("roomInput").focus(); return;
   }
   $("roomErr").classList.add("hidden");
   if (!window.crypto || !crypto.subtle){
-    $("roomInput").placeholder = "HTTPSで開いてね！"; return;
+    $("roomErr").textContent = "暗号化が使えないよ！HTTPSのページで開いてね！";
+    $("roomErr").classList.remove("hidden"); return;
   }
   $("startBtn").disabled = true;
+  $("startBtn").textContent = "部屋を作ってるよ…";
   deriveRoom(room).then(function(){
     $("startBtn").disabled = false;
+    $("startBtn").textContent = "はじめる！";
+    /* 再読み込みしても同じ部屋・役割に戻れるようURLに残すよ */
+    try{
+      history.replaceState(null, "", "#room=" + encodeURIComponent(room) + "&role=" + role);
+    }catch(e){}
+    active = true;
+    lastPeerAt = 0; peerInfo = null; lastSentAt = 0; sentCount = 0;
     $("home").classList.add("hidden");
+    var roomLabel = "部屋 " + (room.length <= 8 ? room : room.slice(0,5) + "…") +
+      "・確認 " + roomCheck;
+    $(role === "cam" ? "camRoom" : "viewRoom").textContent = roomLabel;
     if (role === "cam"){ $("camScreen").classList.remove("hidden"); startCameraSide(); }
     else { $("viewScreen").classList.remove("hidden"); startViewSide(); }
     connectMqtt();
-  }).catch(function(){ $("startBtn").disabled = false; });
+    startPresence();
+    startTicker();
+    requestWakeLock();
+  }).catch(function(err){
+    $("startBtn").disabled = false;
+    $("startBtn").textContent = "はじめる！";
+    $("roomErr").textContent = "部屋を作れなかったよ（" + (err && err.name || "エラー") + "）！もう一度押してね！";
+    $("roomErr").classList.remove("hidden");
+  });
 };
 function backHome(){
+  active = false;
   stopCameraSide(); stopViewSide();
-  if (mqttClient){ try{ mqttClient.end(true); }catch(e){} mqttClient = null; }
+  clearInterval(presenceTimer); clearInterval(tickerTimer);
+  disconnectMqtt();
+  if (wakeLock){ try{ wakeLock.release(); }catch(e){} wakeLock = null; }
   $("camScreen").classList.add("hidden");
   $("viewScreen").classList.add("hidden");
   $("home").classList.remove("hidden");
 }
 $("camBack").onclick = backHome;
 $("viewBack").onclick = backHome;
+$("camReconnect").onclick = function(){ reconnectAll(true); };
+$("viewReconnect").onclick = function(){ reconnectAll(false); };
+function reconnectAll(reopenCam){
+  disconnectMqtt();
+  setTimeout(function(){ if (active) connectMqtt(); }, 250);
+  if (reopenCam && role === "cam") openCamera();
+}
+function requestWakeLock(){
+  if (!navigator.wakeLock || document.visibilityState !== "visible") return;
+  navigator.wakeLock.request("screen").then(function(wl){
+    wakeLock = wl;
+    wl.addEventListener("release", function(){ if (wakeLock === wl) wakeLock = null; });
+  }).catch(function(){});
+}
 
-/* ---------- MQTT ---------- */
-function setStatus(text, state){
+/* ---------- MQTT（3か所へ同時接続。どれか生きていれば届くよ） ---------- */
+function connectedCount(){
+  return mqttClients.filter(function(c){ return c.connected; }).length;
+}
+function setStatus(){
   var dot = role === "cam" ? $("camDot") : $("viewDot");
   var label = role === "cam" ? $("camStatus") : $("viewStatus");
-  label.textContent = text;
-  dot.className = "dot" + (state === "ok" ? " ok" : state === "bad" ? " bad" : "");
+  var n = connectedCount(), total = BROKERS.length;
+  if (typeof mqtt === "undefined"){
+    label.textContent = "通信ライブラリが読めなかったよ";
+    dot.className = "dot bad"; return;
+  }
+  if (n > 0){
+    label.textContent = "つながったよ！（" + n + "/" + total + "）";
+    dot.className = "dot ok";
+  } else {
+    label.textContent = "接続中…自動でつなぎ直すよ";
+    dot.className = "dot";
+  }
 }
 function connectMqtt(){
-  $(role === "cam" ? "camRoom" : "viewRoom").textContent = "部屋 " + room.slice(0,5) + "…";
-  setStatus("接続中…", "");
-  if (typeof mqtt === "undefined"){ setStatus("通信ライブラリが読めなかったよ", "bad"); return; }
-  mqttClient = mqtt.connect(BROKER, {
-    clientId: "surround-" + role + "-" + Math.random().toString(16).slice(2,10),
-    clean: true, reconnectPeriod: 3000, connectTimeout: 10000
+  setStatus();
+  if (typeof mqtt === "undefined"){
+    loadScript("https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js")
+      .then(function(){ if (active) connectMqtt(); })
+      .catch(function(){ setStatus(); });
+    return;
+  }
+  disconnectMqtt();
+  BROKERS.forEach(function(b){ connectBroker(b); });
+}
+function connectBroker(b){
+  var wrap = {name:b.name, url:b.url, client:null, connected:false, createdAt:Date.now()};
+  var client = mqtt.connect(b.url, {
+    clientId: "surround-" + role + "-" + sessionId + "-" + b.name + "-" +
+      Math.random().toString(16).slice(2,8),
+    clean: true, reconnectPeriod: 2500, connectTimeout: 9000, keepalive: 30
   });
-  mqttClient.on("connect", function(){
-    setStatus(role === "cam" ? "送信できるよ！" : "つながったよ！", "ok");
-    if (role === "view") mqttClient.subscribe([topicDet, topicPresence]);
+  wrap.client = client;
+  mqttClients.push(wrap);
+  client.on("connect", function(){
+    wrap.connected = true; wrap.createdAt = Date.now();
+    if (role === "view") client.subscribe([topicDet, topicPresence], {qos:0});
+    else client.subscribe([topicPresence], {qos:0});
+    setStatus();
+    sendPresence();   /* つながったらすぐ相手に知らせるよ */
   });
-  mqttClient.on("reconnect", function(){ setStatus("再接続中…", ""); });
-  mqttClient.on("offline", function(){ setStatus("オフラインだよ", "bad"); });
-  mqttClient.on("error", function(){ setStatus("接続エラーだよ", "bad"); });
-  mqttClient.on("message", function(topic, payload){
-    if (role !== "view" || !roomKey) return;
+  function markDown(){
+    if (wrap.connected) wrap.createdAt = Date.now(); /* 切れた時刻から20秒待つよ */
+    wrap.connected = false; setStatus();
+  }
+  client.on("reconnect", markDown);
+  client.on("offline", markDown);
+  client.on("close", markDown);
+  client.on("error", markDown);
+  client.on("message", function(topic, payload){
+    if (!active || !roomKey) return;
     decryptJson(payload.toString()).then(function(data){
-      if (topic === topicDet) onDetections(data);
-      if (topic === topicPresence){
-        lastPresenceAt = Date.now();
-        if (data.fov) viewFov = clamp(data.fov, 50, 130);
-      }
+      onMessage(topic, data);
     }).catch(function(){ /* 部屋コードを知らない送信は無視する */ });
   });
 }
+function disconnectMqtt(){
+  mqttClients.forEach(function(c){
+    try{ c.client.end(true); }catch(e){}
+  });
+  mqttClients = [];
+}
+var seenMsgs = {}, seenOrder = [];
+function onMessage(topic, data){
+  if (!data || data._s === sessionId) return;      /* 自分の送信は無視 */
+  if (data._s && data._q != null){                 /* 3か所から同じ物が来たら1回だけ */
+    var key = data._s + ":" + data._q;
+    if (seenMsgs[key]) return;
+    seenMsgs[key] = 1; seenOrder.push(key);
+    if (seenOrder.length > 300){ delete seenMsgs[seenOrder.shift()]; }
+  }
+  if (topic === topicPresence){
+    lastPeerAt = Date.now();
+    peerInfo = data;
+    if (role === "view" && data.fov) viewFov = clamp(numOr(data.fov, 72), 50, 130);
+  } else if (topic === topicDet && role === "view"){
+    lastPeerAt = Date.now();
+    onDetections(data);
+  }
+}
 function publish(topic, obj){
-  if (!mqttClient || !mqttClient.connected || !roomKey) return;
+  if (!roomKey) return false;
+  obj._s = sessionId; obj._q = ++msgSeq;
+  var targets = mqttClients.filter(function(c){ return c.connected; });
+  if (!targets.length) return false;
   encryptJson(obj).then(function(text){
-    if (mqttClient && mqttClient.connected) mqttClient.publish(topic, text, {qos:0});
+    var sent = false;
+    targets.forEach(function(c){
+      if (c.connected){ c.client.publish(topic, text, {qos:0}); sent = true; }
+    });
+    if (sent){ lastSentAt = Date.now(); sentCount++; }
   }).catch(function(){});
+  return true;
+}
+function sendPresence(){
+  var info = {role:role, t:Date.now()};
+  if (role === "cam"){
+    info.dir = "front"; info.fov = currentFov; info.lens = currentLabel;
+    info.ultra = isUltraWide; info.zoom = currentZoom;
+    info.res = camResText; info.fps = Math.round(fpsNow*10)/10;
+    info.model = modelState; info.dets = lastSentDetCount;
+  }
+  publish(topicPresence, info);
+}
+function startPresence(){
+  clearInterval(presenceTimer);
+  sendPresence();
+  presenceTimer = setInterval(sendPresence, 2000);
+}
+/* 1秒ごとの状態更新と見張り（切れた接続・止まったカメラ・止まった検出を直す） */
+function startTicker(){
+  clearInterval(tickerTimer);
+  tickerTimer = setInterval(function(){
+    if (!active) return;
+    setStatus();
+    var peerAlive = Date.now() - lastPeerAt < 6000;
+    var peerName = role === "cam" ? "確認側" : "撮影側";
+    var peerText = lastPeerAt
+      ? peerName + ": " + (peerAlive ? "いるよ" : "いなくなったかも") +
+        "・" + timeText(lastPeerAt) + "（" + agoText(lastPeerAt) + "）"
+      : peerName + ": まだいないよ";
+    $(role === "cam" ? "camPeer" : "viewPeer").textContent = peerText;
+    if (role === "cam"){
+      $("stPeer").textContent = peerText.replace(peerName + ": ", "");
+      $("stSent").textContent = lastSentAt
+        ? timeText(lastSentAt) + "（" + agoText(lastSentAt) + "・計" + sentCount + "回）"
+        : "まだだよ";
+      watchdogCamera();
+    } else {
+      updateViewHeader();
+    }
+    /* 20秒つながらないブローカーは作り直すよ */
+    var now = Date.now();
+    mqttClients.slice().forEach(function(c){
+      if (!c.connected && now - c.createdAt > 20000){
+        try{ c.client.end(true); }catch(e){}
+        mqttClients = mqttClients.filter(function(x){ return x !== c; });
+        connectBroker({name:c.name, url:c.url});
+      }
+    });
+  }, 1000);
+}
+/* 画面を離れて戻った時・ネットが戻った時の再開 */
+document.addEventListener("visibilitychange", function(){
+  if (!active || document.visibilityState !== "visible") return;
+  requestWakeLock();
+  if (connectedCount() === 0) connectMqtt();
+  sendPresence();
+  if (role === "cam"){
+    if (!stream || !stream.getVideoTracks().length ||
+        stream.getVideoTracks()[0].readyState !== "live" ||
+        stream.getVideoTracks()[0].muted){
+      openCamera();
+    }
+    if (model && !detecting){ detecting = true; detectLoop(++detectGen); }
+  }
+});
+window.addEventListener("online", function(){
+  if (active && connectedCount() === 0) connectMqtt();
+  if (active) sendPresence();
+});
+window.addEventListener("pagehide", function(){
+  if (active) publish(topicPresence, {role:role, bye:true, t:Date.now()});
+});
+function loadScript(src){
+  return new Promise(function(resolve, reject){
+    var s = document.createElement("script");
+    s.src = src; s.onload = resolve; s.onerror = reject;
+    document.head.appendChild(s);
+  });
 }
 
 /* =========================================================
    撮影側
    ========================================================= */
-var stream = null, model = null, facing = "environment"; /* カメラは1個だけ、前に付けて前向き固定だよ */
-var detecting = false, demoPub = false, presenceTimer = null, demoTimer = null;
-var selectedDeviceId = "";   /* "" は自動（超広角優先） */
-var currentFov = 72;         /* 今のレンズの横画角（度）の目安。確認側の表示範囲に使うよ */
-var autoWideTried = false;   /* 自動で超広角へ切り替えるのは1回だけ */
-var camTracks = [];         /* 撮影側の追跡（平滑化と誤検出除け） */
+var stream = null, model = null, facing = "environment";
+var detecting = false, detectGen = 0, demoPub = false, demoTimer = null;
+var lensMode = "auto";        /* "auto"=超広角を探す / "manual"=自分で選んだ */
+var targetDeviceId = "";      /* 次に開くデバイス（""は向き指定） */
+var currentDeviceId = "", currentLabel = "", camResText = "";
+var currentFov = 72, currentZoom = null, isUltraWide = false;
+var probeQueue = [], probeTried = {}, probeDone = false, probeBuilt = false;
+var mainDeviceId = "", camOpening = false, camRetryAt = 0;
+var camTracks = [];
+var modelState = "読み込み中…";
+var fpsNow = 0, inferEma = 0, inputW = 640, frameTimes = [];
+var rawCount = 0, keptCount = 0, lastSentDetCount = 0;
+var lastDetectDoneAt = 0, lastPublishAt = 0, lastNonEmptyAt = 0;
+var lastVideoTime = -1, lastVideoAdvanceAt = 0, lastCamReopenAt = 0;
+var inputCanvas = document.createElement("canvas");
 
 $("flipBtn").onclick = function(){
   facing = facing === "environment" ? "user" : "environment";
-  selectedDeviceId = ""; autoWideTried = false;
+  resetLensProbe();
   $("lensSelect").value = "";
   openCamera();
 };
 $("lensSelect").onchange = function(){
-  selectedDeviceId = $("lensSelect").value;
-  autoWideTried = !!selectedDeviceId; /* 自分で選んだら自動切替はしないよ。「自動」に戻したらまた超広角を探すよ */
+  var v = $("lensSelect").value;
+  if (v){ lensMode = "manual"; targetDeviceId = v; probeDone = true; }
+  else { lensMode = "auto"; targetDeviceId = ""; resetLensProbe(); }
   openCamera();
 };
+$("camRetry").onclick = function(){ hideCamError(); openCamera(); };
+$("modelRetry").onclick = function(){
+  $("modelErr").classList.add("hidden"); loadModel(true);
+};
+function resetLensProbe(){
+  lensMode = "auto"; targetDeviceId = "";
+  probeQueue = []; probeTried = {}; probeDone = false; probeBuilt = false;
+  mainDeviceId = "";
+}
 function isUltraWideLabel(label){
-  return /ultra|超広角|0\.5\s*[x×]|広角.*超/i.test(label || "");
+  return /ultra|超広角|0\.5\s*[x×]/i.test(label || "");
+}
+function isFrontLabel(label){
+  return /front|前面|facing front|user|selfie/i.test(label || "");
+}
+function isBackLabel(label){
+  return /back|rear|背面|facing back|environment/i.test(label || "");
+}
+function camera2Index(label){
+  var m = /camera2\s*(\d+)/i.exec(label || "");
+  return m ? parseInt(m[1], 10) : -1;
 }
 function fovForLabel(label){
-  if (isUltraWideLabel(label)) return 114;
-  if (/front|前面|user|selfie/i.test(label || "")) return 80;
+  if (isUltraWideLabel(label)) return 120;
+  if (isFrontLabel(label)) return 80;
   return 72;
 }
 $("demoPubBtn").onclick = function(){
@@ -433,113 +787,288 @@ $("demoPubBtn").onclick = function(){
 };
 
 function startCameraSide(){
-  presenceTimer = setInterval(function(){
-    publish(topicPresence, {role:"cam", dir:"front", fov:currentFov, t:Date.now()});
-  }, 3000);
+  detecting = false; camTracks = []; inputW = 640; inferEma = 0; fpsNow = 0;
+  resetLensProbe();
   openCamera();
-  loadModel();
+  loadModel(false);
 }
 function stopCameraSide(){
-  detecting = false; demoPub = false;
+  detecting = false; detectGen++; demoPub = false;
   $("demoPubBtn").textContent = "🧪 デモ送信 OFF";
-  clearInterval(presenceTimer); stopDemoPublish();
+  stopDemoPublish();
   if (stream){ stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; }
 }
+function showCamError(text){
+  $("camErrText").textContent = text;
+  $("camErr").classList.remove("hidden");
+}
+function hideCamError(){ $("camErr").classList.add("hidden"); }
+function friendlyCamError(err){
+  var n = err && err.name || "";
+  if (n === "NotAllowedError" || n === "SecurityError")
+    return "カメラの許可が切れてるよ！ブラウザのサイト設定でカメラを「許可」にして、開き直してね！";
+  if (n === "NotFoundError" || n === "DevicesNotFoundError")
+    return "カメラが見つからなかったよ！別のレンズを選ぶか、開き直してね！";
+  if (n === "NotReadableError" || n === "TrackStartError")
+    return "カメラが他のアプリで使われてるかも！他のカメラアプリを閉じて、開き直してね！";
+  if (n === "OverconstrainedError" || n === "ConstraintNotSatisfiedError")
+    return "選んだレンズが開けなかったよ！自動に戻して開き直すね！";
+  return "カメラが開けなかったよ（" + (n || "エラー") + "）！開き直してみてね！";
+}
 function openCamera(){
+  if (camOpening) return;
   var msg = $("camMsg");
-  msg.classList.remove("hidden"); msg.textContent = "カメラの許可を待ってるよ…";
-  if (stream){ stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    msg.classList.remove("hidden");
     msg.textContent = "このブラウザではカメラが使えないよ！HTTPSのページで開いてね！";
+    showCamError("カメラが使えないブラウザだよ！ChromeでHTTPSのページを開いてね！");
     return;
   }
-  var video = selectedDeviceId
-    ? { deviceId:{exact:selectedDeviceId}, width:{ideal:1920}, height:{ideal:1440} }
-    : { facingMode:facing, width:{ideal:1920}, height:{ideal:1440} };
+  camOpening = true;
+  msg.classList.remove("hidden"); msg.textContent = "カメラを開いてるよ…";
+  if (stream){ stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; }
+  /* Pixel 7aの超広角は13MP。1280×960で十分きれいで、検出も速いよ */
+  var video = targetDeviceId
+    ? { deviceId:{exact:targetDeviceId}, width:{ideal:1280}, height:{ideal:960},
+        frameRate:{ideal:30, max:30} }
+    : { facingMode:facing, width:{ideal:1280}, height:{ideal:960},
+        frameRate:{ideal:30, max:30} };
   navigator.mediaDevices.getUserMedia({ video:video, audio:false })
   .then(function(s){
     stream = s;
     var v = $("video"); v.srcObject = s;
-    return v.play().then(function(){ return afterCameraOpen(s); });
+    var track = s.getVideoTracks()[0];
+    if (track){
+      track.onended = function(){
+        if (active && role === "cam" && stream === s) scheduleCamReopen("カメラが止まったよ");
+      };
+      track.onmute = function(){
+        if (active && role === "cam" && stream === s &&
+            document.visibilityState === "visible")
+          scheduleCamReopen("カメラの映像が止まったよ");
+      };
+    }
+    lastVideoTime = -1; lastVideoAdvanceAt = Date.now();
+    return v.play().catch(function(){}).then(function(){ return afterCameraOpen(s); });
   }).then(function(){
-    $("camMsg").classList.add("hidden");
+    camOpening = false;
+    if (stream) $("camMsg").classList.add("hidden");
+    hideCamError();
   }).catch(function(err){
-    msg.textContent = "カメラが開けなかったよ（" + err.name + "）！許可を確認してね！";
+    camOpening = false;
+    /* レンズ探しの途中なら次のレンズへ。ダメなら自動（向き指定）に戻すよ */
+    if (lensMode === "auto" && !probeDone && probeQueue.length){
+      targetDeviceId = probeQueue.shift();
+      openCamera(); return;
+    }
+    if (targetDeviceId && (err.name === "OverconstrainedError" ||
+        err.name === "NotFoundError" || err.name === "NotReadableError")){
+      targetDeviceId = ""; probeDone = true;
+      if (lensMode === "manual") lensMode = "auto";
+      $("lensSelect").value = "";
+      openCamera(); return;
+    }
+    msg.classList.remove("hidden");
+    msg.textContent = friendlyCamError(err);
+    showCamError(friendlyCamError(err));
+    $("stCam").textContent = "開けてないよ";
   });
 }
-/* 開いたあと: ズームを一番広くして、レンズ一覧を作って、超広角があれば自動でそっちへ */
+function scheduleCamReopen(why){
+  var now = Date.now();
+  if (now - lastCamReopenAt < 4000) return;
+  lastCamReopenAt = now;
+  showCamError(why + "！自動で開き直すよ…");
+  setTimeout(function(){
+    if (active && role === "cam") openCamera();
+  }, 800);
+}
+/* 開いたあと: ズームを一番広く（Pixel 7aは0.5倍で超広角になるよ）、
+   レンズ一覧を作って、超広角が別にあれば自動でそっちへ移るよ */
 function afterCameraOpen(s){
   var track = s.getVideoTracks()[0];
   var settings = track && track.getSettings ? track.getSettings() : {};
-  var zoomNote = "", zoomWide = false;
-  var zoomP = Promise.resolve();
-  try{
-    var caps = track && track.getCapabilities ? track.getCapabilities() : null;
-    if (caps && caps.zoom && typeof caps.zoom.min === "number"){
-      /* ズーム最小＝一番広く映るよ（0.5倍が使える端末は超広角になるよ） */
-      zoomP = track.applyConstraints({advanced:[{zoom:caps.zoom.min}]})
-        .then(function(){
-          zoomNote = "・ズーム " + caps.zoom.min + "倍（一番広いよ！）";
-          if (caps.zoom.min < 0.8) zoomWide = true;
-        }).catch(function(){});
+  var caps = null;
+  try{ caps = track && track.getCapabilities ? track.getCapabilities() : null; }catch(e){}
+  var zoomMin = caps && caps.zoom && typeof caps.zoom.min === "number" ? caps.zoom.min : null;
+  var chain = Promise.resolve();
+  if (zoomMin != null){
+    chain = chain.then(function(){
+      return track.applyConstraints({advanced:[{zoom:zoomMin}]}).catch(function(){});
+    });
+  }
+  if (caps && caps.focusMode && caps.focusMode.indexOf("continuous") >= 0){
+    chain = chain.then(function(){
+      return track.applyConstraints({advanced:[{focusMode:"continuous"}]}).catch(function(){});
+    });
+  }
+  return chain.then(function(){
+    var st2 = track && track.getSettings ? track.getSettings() : settings;
+    currentZoom = typeof st2.zoom === "number" ? st2.zoom : zoomMin;
+    currentDeviceId = st2.deviceId || settings.deviceId || targetDeviceId || "";
+    camResText = st2.width ? st2.width + "×" + st2.height : "";
+    if (!navigator.mediaDevices.enumerateDevices){
+      currentLabel = "カメラ";
+      isUltraWide = zoomMin != null && zoomMin < 0.8;
+      currentFov = isUltraWide ? 120 : (facing === "user" ? 80 : 72);
+      updateLensInfo(null);
+      return;
     }
-  }catch(e){}
-  return zoomP.then(function(){
-    if (!navigator.mediaDevices.enumerateDevices) return;
     return navigator.mediaDevices.enumerateDevices().then(function(devices){
       var cams = devices.filter(function(d){ return d.kind === "videoinput"; });
+      var backs = cams.filter(function(d){ return !isFrontLabel(d.label); });
+      var current = cams.filter(function(d){ return d.deviceId === currentDeviceId; })[0];
+      currentLabel = current ? (current.label || "カメラ") : "カメラ";
+      if (!mainDeviceId && facing === "environment") mainDeviceId = currentDeviceId;
+      /* 超広角の判定: ラベル / ズーム0.5倍 / 背面が2個だけの時の2個目
+         （Pixel 7aは背面が主カメラと超広角の2個だけだよ） */
+      var secondBack = backs.length === 2 && currentDeviceId !== mainDeviceId &&
+        isBackLabel(currentLabel) && camera2Index(currentLabel) >= 2;
+      isUltraWide = isUltraWideLabel(currentLabel) ||
+        (zoomMin != null && zoomMin < 0.8) || secondBack;
+      currentFov = isUltraWide ? 120 : fovForLabel(currentLabel);
+      if (facing === "user" && !targetDeviceId) currentFov = 80;
+
       var sel = $("lensSelect");
-      var keep = sel.value;
-      sel.innerHTML = '<option value="">🌐 自動（超広角を優先するよ！）</option>';
+      sel.innerHTML = '<option value="">🌐 自動（超広角 約120°を優先するよ！）</option>';
       cams.forEach(function(d, i){
         var opt = document.createElement("option");
         opt.value = d.deviceId;
         var label = d.label || ("カメラ " + (i+1));
-        opt.textContent = (isUltraWideLabel(label) ? "🌐 超広角 " : "📷 ") + label;
+        var badge = isUltraWideLabel(label) ? "🌐 超広角 " :
+          (isFrontLabel(label) ? "🤳 前面 " :
+          (camera2Index(label) >= 2 && backs.length === 2 ? "🌐 超広角候補 " : "📷 "));
+        opt.textContent = badge + label;
         sel.appendChild(opt);
       });
-      sel.value = keep;
-      var current = cams.filter(function(d){ return d.deviceId === settings.deviceId; })[0];
-      var label = current ? (current.label || "") : "";
-      currentFov = zoomWide ? 114 : fovForLabel(label);
-      if (facing === "user" && !selectedDeviceId) currentFov = 80;
-      $("lensInfo").textContent = "使用中: " + (label || "カメラ") +
-        (settings.width ? "・" + settings.width + "×" + settings.height : "") +
-        "・画角 約" + currentFov + "°" + zoomNote;
-      /* 自動モードで超広角が別にあるなら、そっちに切り替えるよ（1回だけ） */
-      if (!selectedDeviceId && !autoWideTried && facing === "environment"){
-        var ultra = cams.filter(function(d){
-          return isUltraWideLabel(d.label) && d.deviceId !== settings.deviceId;
-        })[0];
-        if (ultra){
-          autoWideTried = true;
-          selectedDeviceId = ultra.deviceId;
-          sel.value = ultra.deviceId;
-          $("lensInfo").textContent = "超広角レンズに切り替えてるよ…";
-          openCamera();
+      if (currentDeviceId) sel.value = currentDeviceId;
+
+      /* 自動モードでまだ超広角じゃなければ、他の背面レンズを順に試すよ */
+      if (lensMode === "auto" && facing === "environment" && !probeDone){
+        if (isUltraWide){
+          probeDone = true;
+        } else {
+          probeTried[currentDeviceId] = 1;
+          if (!probeBuilt){
+            probeBuilt = true;
+            probeQueue = backs.filter(function(d){
+              return d.deviceId !== currentDeviceId && !probeTried[d.deviceId];
+            }).sort(function(a, b){
+              var sa = (isUltraWideLabel(a.label) ? 0 : camera2Index(a.label) >= 2 ? 1 : 2);
+              var sb = (isUltraWideLabel(b.label) ? 0 : camera2Index(b.label) >= 2 ? 1 : 2);
+              return sa - sb;
+            }).map(function(d){ return d.deviceId; });
+          }
+          if (probeQueue.length){
+            targetDeviceId = probeQueue.shift();
+            $("lensInfo").className = "";
+            $("lensInfo").textContent = "超広角レンズを探してるよ…（残り" +
+              (probeQueue.length + 1) + "個を調べるよ）";
+            setTimeout(openCamera, 60);
+            updateCamStat();
+            return;
+          }
+          probeDone = true;
+          /* 見つからなかったら主カメラに戻るよ */
+          if (mainDeviceId && currentDeviceId !== mainDeviceId){
+            targetDeviceId = mainDeviceId;
+            setTimeout(openCamera, 60);
+            return;
+          }
         }
       }
-    }).catch(function(){});
+      updateLensInfo(cams);
+      updateCamStat();
+      sendPresence();
+    }).catch(function(){ updateLensInfo(null); updateCamStat(); });
   });
 }
-function loadModel(){
-  if (model || typeof cocoSsd === "undefined"){
-    if (typeof cocoSsd === "undefined")
-      $("camMsg").textContent = "検出ライブラリが読めなかったよ！ネット接続を確認してね！";
+function updateLensInfo(cams){
+  var el = $("lensInfo");
+  var manualMismatch = lensMode === "manual" && targetDeviceId &&
+    currentDeviceId && targetDeviceId !== currentDeviceId;
+  var text = (manualMismatch ? "⚠️ 選んだレンズと違うカメラが開いてるよ: " : "✅ 使用中: ") +
+    currentLabel +
+    (camResText ? "・" + camResText : "") +
+    "・画角 約" + currentFov + "°" + (isUltraWide ? "（超広角だよ！）" : "") +
+    (currentZoom != null ? "・ズーム " + currentZoom + "倍" : "");
+  if (!isUltraWide && facing === "environment" && probeDone)
+    text += "・超広角は見つからなかったよ";
+  el.textContent = text;
+  el.className = isUltraWide && !manualMismatch ? "ok" : "";
+}
+function updateCamStat(){
+  $("stCam").textContent = currentLabel + (camResText ? " " + camResText : "") +
+    "・約" + currentFov + "°" + (isUltraWide ? " 超広角" : "");
+}
+/* カメラ映像と検出ループの見張り */
+function watchdogCamera(){
+  if (!active || role !== "cam" || document.visibilityState !== "visible") return;
+  var v = $("video"), now = Date.now();
+  if (stream && v.readyState >= 2){
+    if (v.currentTime !== lastVideoTime){
+      lastVideoTime = v.currentTime; lastVideoAdvanceAt = now;
+    } else if (lastVideoAdvanceAt && now - lastVideoAdvanceAt > 4000 && !camOpening){
+      lastVideoAdvanceAt = now;
+      scheduleCamReopen("映像が止まってるよ");
+    }
+  }
+  if (model && !detecting){
+    detecting = true; detectLoop(++detectGen);
+  } else if (model && detecting && lastDetectDoneAt &&
+             now - lastDetectDoneAt > 7000 && stream && v.readyState >= 2){
+    /* 推論が止まったらループを作り直すよ */
+    lastDetectDoneAt = now;
+    detectLoop(++detectGen);
+  }
+}
+
+/* ---------- 検出モデル（軽量モデルでリアルタイム優先） ---------- */
+function setModelState(text, isError){
+  modelState = text;
+  $("stModel").textContent = text;
+  if (isError){
+    $("modelErrText").textContent = text;
+    $("modelErr").classList.remove("hidden");
+  }
+}
+function ensureLibs(){
+  var chain = Promise.resolve();
+  if (typeof tf === "undefined")
+    chain = chain.then(function(){
+      return loadScript("https://unpkg.com/@tensorflow/tfjs@4.17.0/dist/tf.min.js");
+    });
+  if (typeof cocoSsd === "undefined")
+    chain = chain.then(function(){
+      return loadScript("https://unpkg.com/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js");
+    });
+  return chain;
+}
+function loadModel(force){
+  if (model && !force){
+    if (!detecting && active && role === "cam"){ detecting = true; detectLoop(++detectGen); }
     return;
   }
-  /* 精度優先で大きいモデルを使うよ。重い端末では軽い方に落とすよ */
-  cocoSsd.load({base:"mobilenet_v2"}).then(function(m){
+  setModelState("読み込み中…", false);
+  ensureLibs().then(function(){
+    if (typeof tf !== "undefined" && tf.setBackend){
+      return tf.setBackend("webgl").catch(function(){}).then(function(){ return tf.ready(); });
+    }
+  }).then(function(){
+    if (typeof cocoSsd === "undefined") throw new Error("no coco-ssd");
+    /* Pixel 7aでもリアルタイムに回る軽量モデル。入力は640pxに縮めるよ */
+    return cocoSsd.load({base:"lite_mobilenet_v2"});
+  }).then(function(m){
     model = m;
-    if (!detecting){ detecting = true; detectLoop(); }
+    setModelState("使えるよ！（軽量モデル・リアルタイム優先）", false);
+    $("modelErr").classList.add("hidden");
+    if (active && role === "cam" && !detecting){
+      detecting = true; lastDetectDoneAt = Date.now(); detectLoop(++detectGen);
+    }
+    sendPresence();
   }).catch(function(){
-    return cocoSsd.load({base:"lite_mobilenet_v2"}).then(function(m){
-      model = m;
-      if (!detecting){ detecting = true; detectLoop(); }
-    });
-  }).catch(function(){
-    $("camMsg").classList.remove("hidden");
-    $("camMsg").textContent = "検出モデルの読み込みに失敗したよ！再読み込みしてね！";
+    model = null;
+    setModelState("モデルの読み込みに失敗したよ！ネットを確認して「読み直す」を押してね！", true);
   });
 }
 function iou(a, b){
@@ -550,6 +1079,9 @@ function iou(a, b){
   var inter = (x2-x1)*(y2-y1);
   return inter / (a.bbox[2]*a.bbox[3] + b.bbox[2]*b.bbox[3] - inter);
 }
+function groupOf(type){
+  return (type === "car" || type === "truck" || type === "bus") ? "vehicle" : type;
+}
 /* 画角から距離を出すよ。高さと幅の両方から出して、高さを重めに混ぜるよ */
 function estimateDist(info, wFrac, hFrac, aspect){
   var tanH = Math.tan(currentFov * Math.PI/360);
@@ -557,10 +1089,15 @@ function estimateDist(info, wFrac, hFrac, aspect){
   var byH = info.rh / (2 * Math.max(hFrac, 0.015) * tanV);
   var byW = info.rw / (2 * Math.max(wFrac, 0.015) * tanH);
   var dist = Math.exp(Math.log(byH) * 0.75 + Math.log(byW) * 0.25);
-  return Math.round(clamp(dist, 0.8, 20) * 10) / 10;
+  return clamp(dist, 0.8, 20);
 }
-/* 同じ物体を追いかけて、位置と距離をなめらかにするよ。
-   1回だけの誤検出は送らないよ（2回続けて見えたら送るよ） */
+function bearingOf(cx, fov){
+  return Math.atan((clamp(cx,0,1) - 0.5) * 2 *
+    Math.tan(fov * Math.PI/360)) * 180/Math.PI;
+}
+/* 同じ物体を追いかけて、位置・距離・速さをなめらかにするよ。
+   人は1フレームでもすぐ出すよ（見逃しより誤検出を許す方向だよ）。
+   他のものは2回続けて見えたら出すよ */
 function trackDets(dets){
   var now = Date.now(), out = [];
   dets.forEach(function(d){
@@ -570,96 +1107,136 @@ function trackDets(dets){
       var sc = Math.abs(t.cx - d.cx) * 3 + Math.abs(t.dist - d.dist) / 6;
       if (sc < bestScore){ bestScore = sc; best = t; }
     });
-    if (best && bestScore < 0.9){
-      best.cx += (d.cx - best.cx) * 0.55;
-      best.dist += (d.dist - best.dist) * 0.5;
+    if (best && bestScore < 1.1){
+      var dt = Math.max(0.03, (now - best.seenAt) / 1000);
+      var newDist = best.dist + clamp(d.dist - best.dist, -2.5, 2.5) * 0.55;
+      var vel = clamp((newDist - best.dist) / dt, -4, 4);
+      best.vel = best.vel == null ? vel : best.vel * 0.6 + vel * 0.4;
+      best.dist = newDist;
+      best.cx += (d.cx - best.cx) * 0.6;
       best.score = d.score; best.name = d.name;
+      best.sizeW = d.sizeW; best.sizeH = d.sizeH;
       best.hits++; best.seenAt = now; best.matched = true;
-      if (best.hits >= 2 || d.score >= 75) out.push(best);
+      out.push(best);
     } else {
       var t = {type:d.type, name:d.name, score:d.score, cx:d.cx, dist:d.dist,
+               sizeW:d.sizeW, sizeH:d.sizeH, vel:null,
                hits:1, seenAt:now, matched:true};
       camTracks.push(t);
-      if (d.score >= 80) out.push(t);
+      if (d.type === "person" || d.score >= 60) out.push(t);
     }
   });
   camTracks = camTracks.filter(function(t){
     t.matched = false;
-    return now - t.seenAt < 1200;
+    return now - t.seenAt < (t.type === "person" ? 2200 : 1600);
   });
   return out.map(function(t){
     return {type:t.type, name:t.name, score:t.score,
-            cx:Math.round(t.cx*1000)/1000, dist:Math.round(t.dist*10)/10};
+            cx:Math.round(t.cx*1000)/1000,
+            bearing:Math.round(bearingOf(t.cx, currentFov)*10)/10,
+            dist:Math.round(t.dist*10)/10,
+            vel:t.vel == null ? null : Math.round(t.vel*10)/10,
+            sizeW:t.sizeW, sizeH:t.sizeH};
   });
 }
-function detectLoop(){
-  if (!detecting) return;
+function detectLoop(gen){
+  if (!detecting || gen !== detectGen) return;
   var v = $("video");
   if (!model || !v.videoWidth || v.readyState < 2){
-    setTimeout(detectLoop, 300); return;
+    setTimeout(function(){ detectLoop(gen); }, 250); return;
   }
-  model.detect(v, 20, 0.32).then(function(preds){
-    if (!detecting) return;
-    var aspect = v.videoWidth / v.videoHeight;
+  /* 入力を縮めて推論するよ。遅ければ自動でさらに縮めるよ */
+  var iw = inputW, ih = Math.round(inputW * v.videoHeight / v.videoWidth);
+  inputCanvas.width = iw; inputCanvas.height = ih;
+  var ictx = inputCanvas.getContext("2d");
+  ictx.drawImage(v, 0, 0, iw, ih);
+  var t0 = performance.now();
+  model.detect(inputCanvas, 24, 0.22).then(function(preds){
+    if (!detecting || gen !== detectGen) return;
+    var ms = performance.now() - t0;
+    inferEma = inferEma ? inferEma * 0.8 + ms * 0.2 : ms;
+    if (inferEma > 340 && inputW > 320) inputW = Math.max(320, inputW - 128);
+    else if (inferEma < 85 && inputW < 640) inputW = Math.min(640, inputW + 128);
+    var now = Date.now();
+    lastDetectDoneAt = now;
+    frameTimes.push(now);
+    frameTimes = frameTimes.filter(function(t){ return now - t < 2000; });
+    fpsNow = frameTimes.length / 2;
+    $("stFps").textContent = fpsNow.toFixed(1) + " fps・推論 " +
+      Math.round(inferEma) + "ms・入力 " + inputW + "px";
+
+    var aspect = iw / ih;
+    rawCount = preds.filter(function(p){ return LABEL_MAP[p.class]; }).length;
     var kept = [];
     preds.slice().sort(function(a,b){ return b.score - a.score; }).forEach(function(p){
       var info = LABEL_MAP[p.class];
       if (!info || p.score < info.min) return;
-      /* 同じ場所に重なった検出は、一番自信のあるものだけ残すよ */
+      var hFrac = p.bbox[3] / ih;
+      if (hFrac < 0.025 && p.score < 0.55) return;   /* 小さすぎるノイズ除け */
       var dup = kept.some(function(q){
-        return LABEL_MAP[q.class].type === info.type && iou(p, q) > 0.45;
+        return groupOf(LABEL_MAP[q.class].type) === groupOf(info.type) && iou(p, q) > 0.42;
       });
       if (!dup) kept.push(p);
     });
+    keptCount = kept.length;
     var raw = kept.map(function(p){
       var info = LABEL_MAP[p.class];
-      var x = p.bbox[0]/v.videoWidth, y = p.bbox[1]/v.videoHeight;
-      var w = p.bbox[2]/v.videoWidth, h = p.bbox[3]/v.videoHeight;
+      var x = p.bbox[0]/iw, y = p.bbox[1]/ih;
+      var w = p.bbox[2]/iw, h = p.bbox[3]/ih;
       return {
         type:info.type, name:info.name, score:Math.round(p.score*100),
-        cx:x + w/2, w:w, h:h,
+        cx:x + w/2, w:w, h:h, sizeW:info.rw, sizeH:info.rh,
         dist:estimateDist(info, w, h, aspect)
       };
     });
     var dets = trackDets(raw);
-    drawOverlay(kept);
-    renderDetList(dets);
-    if (!demoPub) publish(topicDet, {dir:"front", fov:currentFov, t:Date.now(), dets:dets});
-    setTimeout(detectLoop, 60);
-  }).catch(function(){ setTimeout(detectLoop, 600); });
+    lastSentDetCount = dets.length;
+    $("stCount").textContent = rawCount + " → " + keptCount + " → " + dets.length + " 個";
+    drawOverlay(kept, iw, ih, raw);
+    renderDetRows($("detList"), dets);
+    /* 送信は最短90ms間隔。消えた瞬間はすぐ送って、確認側もすぐ消えるよ */
+    var shouldPublish = !demoPub &&
+      (now - lastPublishAt >= 90 ||
+       (dets.length === 0 && lastNonEmptyAt > lastPublishAt));
+    if (shouldPublish){
+      if (publish(topicDet, {dir:"front", fov:currentFov, t:now, dets:dets}))
+        lastPublishAt = now;
+    }
+    if (dets.length) lastNonEmptyAt = now;
+    setTimeout(function(){ detectLoop(gen); }, 16);
+  }).catch(function(){
+    if (!detecting || gen !== detectGen) return;
+    setTimeout(function(){ detectLoop(gen); }, 500);
+  });
 }
-function drawOverlay(preds){
+function drawOverlay(preds, iw, ih, raw){
   var v = $("video"), c = $("overlay");
-  c.width = c.clientWidth * devicePixelRatio; c.height = c.clientHeight * devicePixelRatio;
+  var dpr = Math.min(devicePixelRatio || 1, 2);
+  c.width = c.clientWidth * dpr; c.height = c.clientHeight * dpr;
   var ctx = c.getContext("2d");
   ctx.clearRect(0,0,c.width,c.height);
   if (!v.videoWidth) return;
-  /* object-fit:cover に合わせて座標を変換 */
-  var scale = Math.max(c.width/v.videoWidth, c.height/v.videoHeight);
-  var ox = (c.width - v.videoWidth*scale)/2, oy = (c.height - v.videoHeight*scale)/2;
-  ctx.lineWidth = 3 * devicePixelRatio; ctx.font = "bold " + (15*devicePixelRatio) + "px sans-serif";
-  preds.forEach(function(p){
+  var scale = Math.max(c.width/iw, c.height/ih);
+  var ox = (c.width - iw*scale)/2, oy = (c.height - ih*scale)/2;
+  ctx.lineWidth = 3 * dpr;
+  ctx.font = "bold " + (14*dpr) + "px sans-serif";
+  preds.forEach(function(p, i){
     var info = LABEL_MAP[p.class];
-    if (!info || p.score < info.min) return;
+    var d = raw[i];
     var x = ox + p.bbox[0]*scale, y = oy + p.bbox[1]*scale;
     var w = p.bbox[2]*scale, h = p.bbox[3]*scale;
-    ctx.strokeStyle = "#4da3ff";
+    var near = d && d.dist < 3.5;
+    ctx.strokeStyle = near ? "#ffb020" : "#4da3ff";
     ctx.strokeRect(x,y,w,h);
-    var label = info.name + " " + Math.round(p.score*100) + "%";
-    ctx.fillStyle = "#4da3ff";
-    ctx.fillRect(x, y - 24*devicePixelRatio, ctx.measureText(label).width + 12*devicePixelRatio, 24*devicePixelRatio);
+    var label = info.name + " " + Math.round(p.score*100) + "%" +
+      (d ? " 約" + d.dist.toFixed(1) + "m " + angleText(bearingOf(d.cx, currentFov)) : "");
+    var tw = ctx.measureText(label).width + 12*dpr;
+    var ly = Math.max(0, y - 24*dpr);
+    ctx.fillStyle = near ? "#ffb020" : "#4da3ff";
+    ctx.fillRect(x, ly, tw, 24*dpr);
     ctx.fillStyle = "#06121f";
-    ctx.fillText(label, x + 6*devicePixelRatio, y - 7*devicePixelRatio);
+    ctx.fillText(label, x + 6*dpr, ly + 17*dpr);
   });
-}
-function renderDetList(dets){
-  var box = $("detList");
-  if (!dets.length){ box.innerHTML = '<div class="empty">まだ何も見つけてないよ！</div>'; return; }
-  var icon = {person:"🚶", car:"🚗", truck:"🚚", bus:"🚌", bike:"🚲", wall:"🧱"};
-  box.innerHTML = dets.map(function(d){
-    return '<div class="det"><span>' + (icon[d.type]||"•") + '</span><span>' + d.name +
-      '（' + d.score + '%）</span><span class="dist">約 ' + d.dist.toFixed(1) + ' m</span></div>';
-  }).join("");
 }
 /* カメラなしでも確認側を試せるデモ送信 */
 function startDemoPublish(){
@@ -667,24 +1244,79 @@ function startDemoPublish(){
   demoTimer = setInterval(function(){
     var t = (Date.now()-t0)/1000;
     var dets = [
-      {type:"car", name:"車", score:92, cx:0.5 + Math.sin(t*0.4)*0.25, w:0.3, h:0.3,
-       dist: 7 + Math.sin(t*0.7)*2.5},
-      {type:"person", name:"人", score:88, cx:0.5 + Math.cos(t*0.3)*0.35, w:0.12, h:0.45,
-       dist: 4.5 + Math.cos(t*0.5)*1.5}
+      {type:"car", name:"車", score:92, cx:0.5 + Math.sin(t*0.4)*0.25,
+       dist:7 + Math.sin(t*0.7)*2.5, vel:Math.cos(t*0.7)*1.8, sizeW:1.8, sizeH:1.5},
+      {type:"person", name:"人", score:88, cx:0.5 + Math.cos(t*0.3)*0.35,
+       dist:4.5 + Math.cos(t*0.5)*1.5, vel:-Math.sin(t*0.5)*0.8, sizeW:0.45, sizeH:1.65},
+      {type:"bike", name:"自転車", score:81, cx:0.82,
+       dist:5.5 + Math.sin(t*0.9)*1.2, vel:Math.cos(t*0.9)*1.1, sizeW:0.6, sizeH:1.1}
     ];
-    renderDetList(dets);
+    dets.forEach(function(d){ d.bearing = bearingOf(d.cx, currentFov); });
+    renderDetRows($("detList"), dets);
     publish(topicDet, {dir:"front", fov:currentFov, t:Date.now(), dets:dets});
-  }, 200);
+  }, 180);
 }
 function stopDemoPublish(){ clearInterval(demoTimer); demoTimer = null; }
 
 /* =========================================================
-   確認側（テスラ風・灰色の俯瞰表示）
+   確認側（テスラ風・灰色の俯瞰表示＋詳細一覧）
    ========================================================= */
-var objects = [];        /* {type,name,bearing,dist,x,y,seenAt} 画面座標はなめらかに追従 */
-var lastDataAt = 0, lastPresenceAt = 0, viewRaf = null, demoView = false, demoViewTimer = null;
-var viewFov = 72;        /* 撮影側のレンズ画角。広角なら見える範囲も広がるよ */
+var objects = [];
+var lastDataAt = 0, viewRaf = null, demoView = false, demoViewTimer = null;
+var viewFov = 72;
+var detailOpen = true, lastDetailRenderAt = 0;
 
+$("detailBtn").onclick = function(){
+  detailOpen = !detailOpen;
+  $("detailPanel").classList.toggle("hidden", !detailOpen);
+};
+/* ---------- 地図みたいな拡大・縮小 ----------
+   viewRange = 自分の車から画面の上まで何m見えるか（4〜24m） */
+var viewRange = 10, targetRange = 10;
+function setRange(r){
+  targetRange = clamp(r, 4, 24);
+  $("zoomLabel").textContent = (Math.round(targetRange*10)/10) + "m";
+  document.querySelectorAll(".zoomPreset").forEach(function(b){
+    b.classList.toggle("sel", Math.abs(parseFloat(b.dataset.range) - targetRange) < 0.01);
+  });
+}
+$("zoomIn").onclick = function(){ setRange(targetRange / 1.4); };
+$("zoomOut").onclick = function(){ setRange(targetRange * 1.4); };
+document.querySelectorAll(".zoomPreset").forEach(function(b){
+  b.onclick = function(){ setRange(parseFloat(b.dataset.range)); };
+});
+/* ピンチとホイールでも拡大・縮小できるよ */
+(function(){
+  var canvas = $("topCanvas"), pointers = {}, pinchStart = 0, rangeStart = 10;
+  function pointerList(){ return Object.keys(pointers).map(function(k){ return pointers[k]; }); }
+  canvas.addEventListener("pointerdown", function(e){
+    pointers[e.pointerId] = {x:e.clientX, y:e.clientY};
+    var list = pointerList();
+    if (list.length === 2){
+      pinchStart = Math.hypot(list[0].x-list[1].x, list[0].y-list[1].y);
+      rangeStart = targetRange;
+    }
+  });
+  canvas.addEventListener("pointermove", function(e){
+    if (!pointers[e.pointerId]) return;
+    pointers[e.pointerId] = {x:e.clientX, y:e.clientY};
+    var list = pointerList();
+    if (list.length === 2 && pinchStart > 0){
+      var d = Math.hypot(list[0].x-list[1].x, list[0].y-list[1].y);
+      if (d > 10) setRange(rangeStart * pinchStart / d);
+    }
+  });
+  function endPointer(e){ delete pointers[e.pointerId]; pinchStart = 0; }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("wheel", function(e){
+    e.preventDefault();
+    setRange(targetRange * (e.deltaY > 0 ? 1.15 : 0.87));
+  }, {passive:false});
+  canvas.addEventListener("dblclick", function(){
+    setRange(targetRange > 7.5 ? 5 : targetRange > 4.5 ? 10 : 20);
+  });
+})();
 $("demoBtn").onclick = function(){
   demoView = !demoView;
   $("demoBtn").textContent = demoView ? "🧪 デモ停止" : "🧪 デモ";
@@ -692,29 +1324,53 @@ $("demoBtn").onclick = function(){
     var t0 = Date.now();
     demoViewTimer = setInterval(function(){
       var t = (Date.now()-t0)/1000;
-      onDetections({dir:"front", fov:104, dets:[
-        {type:"car", name:"車", cx:0.72, dist:8 + Math.sin(t*0.5)*3},
-        {type:"car", name:"車", cx:0.28, dist:11 + Math.cos(t*0.35)*3},
-        {type:"person", name:"人", cx:0.5 + Math.sin(t*0.6)*0.3, dist:4 + Math.sin(t*0.8)*1.2},
-        {type:"wall", name:"障害物", cx:0.5, dist:13}
+      lastPeerAt = Date.now();
+      peerInfo = {role:"cam", lens:"camera2 2, facing back（デモ）", fov:120,
+                  ultra:true, zoom:0.5, res:"1280×960", fps:12.5,
+                  model:"使えるよ！（軽量モデル・リアルタイム優先）"};
+      onDetections({dir:"front", fov:120, dets:[
+        {type:"car", name:"車", score:93, cx:0.74, dist:8 + Math.sin(t*0.5)*3,
+         vel:Math.cos(t*0.5)*1.5, sizeW:1.8, sizeH:1.5},
+        {type:"car", name:"車", score:90, cx:0.24, dist:11 + Math.cos(t*0.35)*3,
+         vel:-Math.sin(t*0.35)*1.1, sizeW:1.8, sizeH:1.5},
+        {type:"person", name:"人", score:87, cx:0.5 + Math.sin(t*0.6)*0.3,
+         dist:4 + Math.sin(t*0.8)*1.2, vel:Math.cos(t*0.8)*1.0, sizeW:0.45, sizeH:1.65},
+        {type:"bike", name:"自転車", score:82, cx:0.88, dist:6 + Math.sin(t*0.7)*1.5,
+         vel:Math.cos(t*0.7)*1.0, sizeW:0.6, sizeH:1.1},
+        {type:"wall", name:"障害物", score:76, cx:0.5, dist:13, vel:0, sizeW:1.8, sizeH:0.85}
       ]});
-    }, 200);
+    }, 180);
   } else {
-    clearInterval(demoViewTimer); objects = []; viewFov = 72;
+    clearInterval(demoViewTimer); objects = []; viewFov = 72; peerInfo = null;
+    renderDetRows($("viewDetList"), []);
   }
 };
 
 function onDetections(data){
   lastDataAt = Date.now();
-  if (data.fov) viewFov = clamp(data.fov, 50, 130);
-  var fresh = [];
-  (data.dets || []).forEach(function(d){
-    /* 画面の横位置→角度。広角レンズほど端が大きく開くよ（tanで変換） */
-    var bearing = Math.atan((clamp(d.cx,0,1) - 0.5) * 2 *
-      Math.tan(viewFov * Math.PI/360)) * 180/Math.PI;
-    fresh.push({type:d.type, name:d.name, bearing:bearing, dist:clamp(d.dist||6,1.2,18)});
+  if (data.fov) viewFov = clamp(numOr(data.fov, 72), 50, 130);
+  var dets = data.dets || [];
+  if (!dets.length){
+    /* 撮影側で消えたものは、確認側でも早く消すよ */
+    objects.forEach(function(o){
+      o.seenAt = Math.min(o.seenAt, Date.now() - 2000);
+    });
+  }
+  var fresh = dets.slice(0, 30).map(function(d){
+    d = d || {};
+    var type = ICONS[d.type] ? d.type : "wall";
+    var bearing = d.bearing != null
+      ? clamp(numOr(d.bearing, 0), -90, 90)
+      : bearingOf(clamp(numOr(d.cx, 0.5), 0, 1), viewFov);
+    return {type:type,
+            name:String(d.name || "もの").slice(0, 20),
+            score:d.score == null ? null : clamp(Math.round(numOr(d.score, 0)), 0, 100),
+            bearing:bearing,
+            dist:clamp(numOr(d.dist, 6), 0.8, 25),
+            vel:d.vel == null ? null : clamp(numOr(d.vel, 0), -10, 10),
+            sizeW:d.sizeW == null ? null : clamp(numOr(d.sizeW, 0), 0, 10),
+            sizeH:d.sizeH == null ? null : clamp(numOr(d.sizeH, 0), 0, 10)};
   });
-  /* 同じ種類で近いものは同じ物体としてなめらかに動かす */
   fresh.forEach(function(f){
     var best = null, bestScore = 1e9;
     objects.forEach(function(o){
@@ -722,18 +1378,56 @@ function onDetections(data){
       var s = Math.abs(o.bearing - f.bearing) + Math.abs(o.dist - f.dist) * 6;
       if (s < bestScore){ bestScore = s; best = o; }
     });
-    if (best && bestScore < 55){
+    if (best && bestScore < 60){
       best.targetBearing = f.bearing; best.targetDist = f.dist;
-      best.name = f.name; best.seenAt = Date.now(); best.matched = true;
+      best.name = f.name; best.score = f.score; best.vel = f.vel;
+      best.sizeW = f.sizeW; best.sizeH = f.sizeH;
+      best.seenAt = Date.now(); best.matched = true;
     } else {
-      objects.push({type:f.type, name:f.name, bearing:f.bearing, dist:f.dist,
-        targetBearing:f.bearing, targetDist:f.dist, seenAt:Date.now(), matched:true, born:Date.now()});
+      objects.push({type:f.type, name:f.name, score:f.score,
+        bearing:f.bearing, dist:f.dist, vel:f.vel,
+        sizeW:f.sizeW, sizeH:f.sizeH,
+        targetBearing:f.bearing, targetDist:f.dist,
+        seenAt:Date.now(), matched:true, born:Date.now()});
     }
   });
   objects.forEach(function(o){ o.matched = false; });
+  var now = Date.now();
+  if (detailOpen && now - lastDetailRenderAt > 220){
+    lastDetailRenderAt = now;
+    renderDetRows($("viewDetList"), objects.filter(function(o){
+      return now - o.seenAt < 3000;
+    }).map(function(o){
+      return {type:o.type, name:o.name, score:o.score, bearing:o.targetBearing,
+              dist:o.targetDist, vel:o.vel, sizeW:o.sizeW};
+    }));
+  }
+}
+var lastHeaderAt = 0;
+function updateViewHeader(){
+  var now = Date.now();
+  if (now - lastHeaderAt < 250) return;
+  lastHeaderAt = now;
+  var alive = demoView || (now - Math.max(lastDataAt, lastPeerAt) < 6000);
+  $("waitMsg").classList.toggle("hidden", alive);
+  if (!alive)
+    $("waitMsg").textContent = "撮影側を待ってるよ…確認 " + roomCheck;
+  if (peerInfo && peerInfo.role === "cam"){
+    $("camInfoLine").textContent = "撮影側: " + (peerInfo.lens || "カメラ") +
+      (peerInfo.ultra ? "・超広角" : "") +
+      (peerInfo.fov ? " 約" + Math.round(peerInfo.fov) + "°" : "") +
+      (peerInfo.zoom != null ? "・ズーム" + peerInfo.zoom + "倍" : "") +
+      (peerInfo.res ? "・" + peerInfo.res : "") +
+      (peerInfo.fps ? "・検出" + peerInfo.fps + "fps" : "") +
+      (lastDataAt ? "・最後の受信 " + timeText(lastDataAt) + "（" + agoText(lastDataAt) + "）" : "");
+  } else {
+    $("camInfoLine").textContent = lastDataAt
+      ? "最後の受信 " + timeText(lastDataAt) + "（" + agoText(lastDataAt) + "）" : "";
+  }
 }
 function startViewSide(){
-  objects = []; lastDataAt = 0; lastPresenceAt = 0; viewFov = 72;
+  objects = []; lastDataAt = 0; viewFov = 72;
+  renderDetRows($("viewDetList"), []);
   if (!viewRaf) drawTopView();
 }
 function stopViewSide(){
@@ -748,7 +1442,6 @@ function roundRect(ctx,x,y,w,h,r){
   ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
   ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
 }
-/* 自分の車（真上から見た形） */
 function drawOwnCar(ctx, cx, cy, s){
   var w = 1.9*s, h = 4.6*s;
   ctx.save(); ctx.translate(cx,cy);
@@ -758,22 +1451,18 @@ function drawOwnCar(ctx, cx, cy, s){
   grad.addColorStop(0,"#8f959e"); grad.addColorStop(.5,"#d7dade"); grad.addColorStop(1,"#878d96");
   ctx.fillStyle = grad;
   roundRect(ctx,-w/2,-h/2,w,h,w*0.34); ctx.fill();
-  /* フロントガラスとルーフとリアガラス */
   ctx.fillStyle = "#2b2e33";
   roundRect(ctx,-w*0.40,-h*0.30,w*0.80,h*0.20,w*0.16); ctx.fill();
   ctx.fillStyle = "#b9bec6";
   roundRect(ctx,-w*0.42,-h*0.08,w*0.84,h*0.30,w*0.14); ctx.fill();
   ctx.fillStyle = "#2b2e33";
   roundRect(ctx,-w*0.40,h*0.24,w*0.80,h*0.15,w*0.14); ctx.fill();
-  /* ヘッドライト */
   ctx.fillStyle = "#fff6c9";
   roundRect(ctx,-w*0.44,-h*0.50,w*0.24,h*0.045,4); ctx.fill();
   roundRect(ctx, w*0.20,-h*0.50,w*0.24,h*0.045,4); ctx.fill();
-  /* テールライト */
   ctx.fillStyle = "#c0392b";
   roundRect(ctx,-w*0.44,h*0.455,w*0.24,h*0.04,4); ctx.fill();
   roundRect(ctx, w*0.20,h*0.455,w*0.24,h*0.04,4); ctx.fill();
-  /* タイヤ */
   ctx.fillStyle = "#17181a";
   [[-w/2,-h*0.34],[w/2,-h*0.34],[-w/2,h*0.28],[w/2,h*0.28]].forEach(function(p){
     roundRect(ctx,p[0]-w*0.055,p[1],w*0.11,h*0.13,3); ctx.fill();
@@ -781,21 +1470,23 @@ function drawOwnCar(ctx, cx, cy, s){
   ctx.restore();
 }
 function drawObject(ctx, o, x, y, s, now){
-  var near = o.dist < 3;
-  var alpha = clamp(1 - (now - o.seenAt)/3500, 0, 1);
+  var c = cautionOf(o.dist);
+  var alpha = clamp(1 - (now - o.seenAt)/3000, 0, 1);
   var pop = 0.85 + 0.15 * clamp((now - (o.born||now))/250, 0, 1);
   ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x,y); ctx.scale(pop,pop);
-  var body = near ? "#e8a13a" : "#c9ccd2";
-  var dark = near ? "#8a5a12" : "#6d727b";
+  var body = c.cls === "danger" ? "#e86a5a" :
+             (c.cls === "warn" || c.cls === "near") ? "#e8a13a" : "#c9ccd2";
+  var dark = c.cls === "danger" ? "#7a2418" :
+             (c.cls === "warn" || c.cls === "near") ? "#8a5a12" : "#6d727b";
   if (o.type === "person"){
     ctx.fillStyle = "rgba(0,0,0,.3)";
     ctx.beginPath(); ctx.ellipse(2,5,0.46*s,0.26*s,0,0,7); ctx.fill();
     ctx.fillStyle = body;
-    ctx.beginPath(); ctx.arc(0,0,0.46*s,0,7); ctx.fill();          /* 体 */
+    ctx.beginPath(); ctx.arc(0,0,0.46*s,0,7); ctx.fill();
     ctx.fillStyle = dark;
-    ctx.beginPath(); ctx.arc(0,0,0.23*s,0,7); ctx.fill();          /* 頭 */
+    ctx.beginPath(); ctx.arc(0,0,0.23*s,0,7); ctx.fill();
   } else if (o.type === "wall"){
-    var ww = 3.4*s, wh = 0.55*s;
+    var ww = clamp((o.sizeW || 2.2), 1.2, 3.6)*s, wh = 0.55*s;
     ctx.fillStyle = body; roundRect(ctx,-ww/2,-wh/2,ww,wh,6); ctx.fill();
     ctx.save(); roundRect(ctx,-ww/2,-wh/2,ww,wh,6); ctx.clip();
     ctx.strokeStyle = dark; ctx.lineWidth = 4;
@@ -811,19 +1502,20 @@ function drawObject(ctx, o, x, y, s, now){
     ctx.fillStyle = dark;
     roundRect(ctx,-w*0.4,-h*0.28,w*0.8,h*0.18,w*0.14); ctx.fill();
     roundRect(ctx,-w*0.4,h*0.16,w*0.8,h*0.14,w*0.12); ctx.fill();
-    ctx.fillStyle = near ? "#a96f14" : "#a9aeb7";
+    ctx.fillStyle = c.cls ? "#a96f14" : "#a9aeb7";
     roundRect(ctx,-w*0.42,-h*0.06,w*0.84,h*0.2,w*0.12); ctx.fill();
   }
-  /* 名前と距離 */
   ctx.globalAlpha = alpha;
-  ctx.font = "bold " + Math.max(12, 0.42*s) + "px sans-serif";
+  ctx.font = "bold " + Math.min(18, Math.max(12, 0.42*s)) + "px sans-serif";
   ctx.textAlign = "center";
-  var label = o.name + " " + o.dist.toFixed(1) + "m";
+  var arrow = o.vel != null && o.vel < -0.3 ? " ⬇️" :
+              o.vel != null && o.vel > 0.3 ? " ⬆️" : "";
+  var label = o.name + " " + o.dist.toFixed(1) + "m" + arrow;
   var tw = ctx.measureText(label).width;
   var ly = (o.type === "person" ? 0.55*s : o.type === "wall" ? 0.62*s : 2.55*s) + 8;
   ctx.fillStyle = "rgba(12,13,15,.75)";
   roundRect(ctx,-tw/2-7,ly-15,tw+14,21,10); ctx.fill();
-  ctx.fillStyle = near ? "#ffb020" : "#eef0f3";
+  ctx.fillStyle = c.cls === "danger" ? "#ff8a8a" : c.cls ? "#ffb020" : "#eef0f3";
   ctx.fillText(label, 0, ly);
   ctx.restore();
 }
@@ -834,21 +1526,37 @@ function drawTopView(){
   var W = stage.clientWidth, H = stage.clientHeight;
   if (!W || !H) return;
   var dpr = Math.min(devicePixelRatio || 1, 2);
-  if (c.width !== W*dpr || c.height !== H*dpr){ c.width = W*dpr; c.height = H*dpr; }
+  if (c.width !== Math.round(W*dpr) || c.height !== Math.round(H*dpr)){
+    c.width = Math.round(W*dpr); c.height = Math.round(H*dpr);
+  }
   var ctx = c.getContext("2d");
   ctx.setTransform(dpr,0,0,dpr,0,0);
   var now = Date.now();
 
-  /* 地面（灰色） */
   ctx.fillStyle = "#26282c"; ctx.fillRect(0,0,W,H);
-  var cx = W/2, cy = H*0.62; /* 前だけ見るから、車は下寄りで前を広く表示するよ */
-  var range = 16;                                   /* 表示範囲 約16m */
-  var s = Math.min(W,H) / 2 / range * 1.55;         /* 1mあたりのpx */
-  s = Math.max(s, Math.min(W,H)/34);
+  /* 拡大・縮小をなめらかにするよ。viewRange m が車から上端までに入るよ */
+  viewRange += (targetRange - viewRange) * 0.18;
+  if (Math.abs(targetRange - viewRange) < 0.01) viewRange = targetRange;
+  var cx = W/2;
+  var cy = H * clamp(0.56 + (viewRange - 5) * 0.008, 0.56, 0.68);
+  var s = Math.max(6, (cy - 34) / viewRange);   /* 1mあたりのpx */
 
-  /* 道路（縦の車線） */
   ctx.fillStyle = "#2e3036";
   ctx.fillRect(cx - 5.6*s, 0, 11.2*s, H);
+  /* 1mごとの目盛り（格子）。5mごとは少し濃いよ */
+  ctx.lineWidth = 1;
+  for (var gx = -20; gx <= 20; gx++){
+    var px = cx + gx*s;
+    if (px < 0 || px > W) continue;
+    ctx.strokeStyle = gx % 5 === 0 ? "rgba(255,255,255,.11)" : "rgba(255,255,255,.045)";
+    ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+  }
+  for (var gd = -8; gd <= 28; gd++){
+    var py = cy - gd*s;
+    if (py < 0 || py > H) continue;
+    ctx.strokeStyle = gd % 5 === 0 ? "rgba(255,255,255,.11)" : "rgba(255,255,255,.045)";
+    ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
   ctx.strokeStyle = "rgba(255,255,255,.28)"; ctx.lineWidth = 2;
   [-5.6, 5.6].forEach(function(lx){
     ctx.beginPath(); ctx.moveTo(cx + lx*s, 0); ctx.lineTo(cx + lx*s, H); ctx.stroke();
@@ -859,16 +1567,21 @@ function drawTopView(){
   });
   ctx.setLineDash([]);
 
-  /* 距離の円 5mごと */
-  ctx.font = "12px sans-serif"; ctx.textAlign = "left";
-  [5,10,15].forEach(function(r){
-    ctx.strokeStyle = "rgba(255,255,255,.13)"; ctx.lineWidth = 1;
+  /* 1mごとの輪。5mごとは太くて数字つき、近くを見てる時は1mごと数字つきだよ */
+  ctx.textAlign = "left";
+  for (var r = 1; r <= 28; r++){
+    if (r*s > Math.max(W,H) * 1.15) break;
+    var major = r % 5 === 0;
+    ctx.strokeStyle = major ? "rgba(255,255,255,.24)" : "rgba(255,255,255,.08)";
+    ctx.lineWidth = major ? 1.6 : 1;
     ctx.beginPath(); ctx.arc(cx,cy,r*s,0,7); ctx.stroke();
-    ctx.fillStyle = "rgba(255,255,255,.45)";
-    ctx.fillText(r + "m", cx + r*s*0.72, cy - r*s*0.72);
-  });
+    if (major || viewRange <= 7){
+      ctx.font = (major ? "bold 12px" : "11px") + " sans-serif";
+      ctx.fillStyle = major ? "rgba(255,255,255,.6)" : "rgba(255,255,255,.4)";
+      ctx.fillText(r + "m", cx + r*s*0.72 + 3, cy - r*s*0.72);
+    }
+  }
 
-  /* カメラ1個で前だけ見える範囲（レンズの画角）の外は暗くするよ */
   var halfFov = viewFov * Math.PI/360;
   ctx.beginPath();
   ctx.rect(0,0,W,H);
@@ -880,35 +1593,35 @@ function drawTopView(){
   ctx.strokeStyle = "rgba(120,190,255,.5)"; ctx.lineWidth = 2; ctx.setLineDash([7,8]);
   [-halfFov,halfFov].forEach(function(a){
     ctx.beginPath(); ctx.moveTo(cx,cy-2.3*s);
-    ctx.lineTo(cx + Math.sin(a)*17*s, cy-2.3*s - Math.cos(a)*17*s); ctx.stroke();
+    ctx.lineTo(cx + Math.sin(a)*(viewRange+4)*s,
+               cy-2.3*s - Math.cos(a)*(viewRange+4)*s); ctx.stroke();
   });
   ctx.setLineDash([]);
   ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center";
   ctx.fillStyle = "rgba(255,255,255,.55)";
   ctx.fillText("前 約" + Math.round(viewFov) + "°だけ見えるよ・後ろと横は見えないよ",
-    cx, Math.min(H-14, cy + 4.4*s));
+    cx, Math.min(H-34, cy + 2.7*s + 18));
   ctx.textAlign = "left";
 
-  /* 前方のライトの広がり */
-  var glow = ctx.createRadialGradient(cx,cy-2*s,10,cx,cy-2*s,11*s);
+  var glowR = Math.min(11, viewRange) * s;
+  var glow = ctx.createRadialGradient(cx,cy-2*s,10,cx,cy-2*s,glowR);
   glow.addColorStop(0,"rgba(255,244,190,.16)"); glow.addColorStop(1,"rgba(255,244,190,0)");
   ctx.fillStyle = glow;
   ctx.beginPath(); ctx.moveTo(cx,cy-2*s);
-  ctx.arc(cx,cy-2*s,11*s,-Math.PI/2-halfFov,-Math.PI/2+halfFov); ctx.closePath(); ctx.fill();
+  ctx.arc(cx,cy-2*s,glowR,-Math.PI/2-halfFov,-Math.PI/2+halfFov); ctx.closePath(); ctx.fill();
 
-  /* 物体（古いものは消す） */
-  objects = objects.filter(function(o){ return now - o.seenAt < 3500; });
-  var nearest = 99;
+  objects = objects.filter(function(o){ return now - o.seenAt < 3000; });
+  var nearest = 99, nearestName = "";
   objects.slice().sort(function(a,b){ return b.dist - a.dist; }).forEach(function(o){
-    o.bearing += (o.targetBearing - o.bearing) * 0.16;
-    o.dist += (o.targetDist - o.dist) * 0.16;
-    nearest = Math.min(nearest, o.dist);
+    o.bearing += (o.targetBearing - o.bearing) * 0.2;
+    o.dist += (o.targetDist - o.dist) * 0.2;
+    if (o.dist < nearest){ nearest = o.dist; nearestName = o.name; }
     var rad = o.bearing * Math.PI/180;
     var x = cx + Math.sin(rad) * o.dist * s;
     var y = cy - Math.cos(rad) * o.dist * s;
-    /* 近いものへの注意の線 */
     if (o.dist < 4){
-      ctx.strokeStyle = o.dist < 3 ? "rgba(255,82,82,.75)" : "rgba(255,176,32,.55)";
+      ctx.strokeStyle = o.dist < 2 ? "rgba(255,82,82,.8)" :
+                        o.dist < 3.5 ? "rgba(255,176,32,.6)" : "rgba(255,209,102,.45)";
       ctx.lineWidth = 2; ctx.setLineDash([5,6]);
       ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(x,y); ctx.stroke(); ctx.setLineDash([]);
     }
@@ -916,14 +1629,41 @@ function drawTopView(){
   });
 
   drawOwnCar(ctx, cx, cy, s);
+  /* 自分の位置と前の向き */
+  var ay = cy - 2.3*s - 12;
+  ctx.fillStyle = "#4da3ff";
+  ctx.beginPath();
+  ctx.moveTo(cx, ay - 9); ctx.lineTo(cx - 7, ay + 5); ctx.lineTo(cx + 7, ay + 5);
+  ctx.closePath(); ctx.fill();
+  ctx.font = "bold 12px sans-serif"; ctx.textAlign = "left";
+  ctx.fillStyle = "rgba(160,205,255,.95)";
+  ctx.fillText("前", cx + 11, ay + 4);
+  ctx.fillStyle = "rgba(255,255,255,.55)";
+  ctx.fillText("自分", cx + 1.1*s + 6, cy + 4);
+  /* 縮尺バー */
+  var barM = viewRange <= 7 ? 1 : viewRange <= 14 ? 2 : 5;
+  var barW = barM * s, bx = 14, by = H - 16;
+  ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(bx, by - 5); ctx.lineTo(bx, by); ctx.lineTo(bx + barW, by);
+  ctx.lineTo(bx + barW, by - 5); ctx.stroke();
+  ctx.font = "bold 12px sans-serif";
+  ctx.fillStyle = "rgba(255,255,255,.8)";
+  ctx.fillText(barM + "m", bx + barW/2 - 9, by - 9);
 
-  /* 状態表示 */
-  var alive = demoView || (now - Math.max(lastDataAt,lastPresenceAt) < 6000);
-  $("waitMsg").classList.toggle("hidden", alive);
-  if (!alive) $("waitMsg").textContent = "撮影側のスマホを待ってるよ…部屋 " + room.slice(0,5) + "…";
-  $("alertMsg").classList.toggle("hidden", !(nearest < 3));
+  var alert = $("alertMsg");
+  if (nearest < 2){
+    alert.textContent = "⚠️ すぐ近くに" + nearestName + "がいるよ！約" + nearest.toFixed(1) + "m";
+    alert.className = "";
+  } else if (nearest < 3.5){
+    alert.textContent = "⚠️ 近くに" + nearestName + "がいるよ！約" + nearest.toFixed(1) + "m";
+    alert.className = "warn";
+  } else {
+    alert.className = "hidden";
+  }
   $("viewCount").textContent = objects.length + " 個" +
     (nearest < 99 ? " ・一番近くて " + nearest.toFixed(1) + "m" : "");
+  updateViewHeader();
 }
 </script>
 </body>
