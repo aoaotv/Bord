@@ -118,6 +118,13 @@
     vertical-align:-2px;margin-right:5px}
   .legend i.person{border-radius:50%;background:#e8eaee}
   .legend i.wall{background:repeating-linear-gradient(45deg,#9aa0aa 0 3px,#555b64 3px 6px)}
+  details.more{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:6px 14px 14px}
+  details.more summary{cursor:pointer;font-weight:700;color:var(--sub);padding:10px 2px;font-size:14px}
+  #liveBadge{position:absolute;left:10px;top:10px;z-index:3;background:rgba(160,20,20,.88);
+    border-radius:999px;padding:6px 12px;font-size:12px;font-weight:800;letter-spacing:.06em}
+  #waitMsg{top:48px}
+  .hintbar{padding:7px 14px;background:#141518;border-top:1px solid var(--line);
+    font-size:12px;color:var(--sub);text-align:center;flex:0 0 auto}
   @media (max-width:520px){
     .pill{font-size:12px;padding:6px 10px}
     .topbar{gap:6px;padding:10px}
@@ -131,22 +138,21 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead">テスラみたいに、前の車や人が灰色の俯瞰表示で見えるよ！<br>
-  カメラは1個だけ、前に付けるよ！2台のスマホで同じ部屋コードを入れて、1台は撮影用、もう1台は周囲確認用にしてね！</p>
+  <p class="lead">前の人や車が、立体で見えるよ！</p>
 
   <div class="role-grid">
     <button class="role" id="roleCam" type="button">
       <span class="icon">📷</span><b>撮影用</b>
-      <span>前に付けたカメラ1個で<br>前を見て送るよ</span>
+      <span>前に付けて<br>前を映すよ</span>
     </button>
     <button class="role sel" id="roleView" type="button">
       <span class="icon">🛰️</span><b>周囲確認用</b>
-      <span>灰色の俯瞰表示で<br>前を確認するよ</span>
+      <span>立体表示で<br>前を見るよ</span>
     </button>
   </div>
 
   <div class="field">
-    <label for="roomInput">部屋コード（2台で同じにしてね！1文字でも使えるよ！大文字・小文字は同じ扱いだよ！）</label>
+    <label for="roomInput">部屋コード（2台で同じにしてね！1文字でもOKだよ！）</label>
     <div class="room-row">
       <input id="roomInput" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="1文字でもOKだよ！">
       <button id="diceBtn" type="button">🎲 作る</button>
@@ -158,16 +164,12 @@
   <button id="startBtn" class="primary" type="button">はじめる！</button>
 
   <section class="how">
-    <h2>使い方</h2>
     <ol>
-      <li>2台ともこのページを開く</li>
-      <li>同じ部屋コードを入れる（開始後の「確認コード」が2台で同じなら同じ部屋だよ！）</li>
-      <li>1台は「撮影用」でカメラを許可して、前に付けて前向きにする（Pixel 7aの超広角 約120°を自動で探して優先するよ！レンズは撮影画面で変えられるよ！）</li>
-      <li>もう1台は「周囲確認用」にする</li>
+      <li>2台とも同じ部屋コードを入れる</li>
+      <li>1台は「撮影用」で前に付けて前向きにする</li>
+      <li>もう1台は「周囲確認用」で見る</li>
     </ol>
-    <p class="note">送るデータは部屋コードで暗号化されるよ！1文字でも使えるけど、短いコードは当てられやすいから、外で使うときは「作る」の長いコードが安全だよ！
-    カメラは1個だけだから、見えるのは前だけだよ！後ろや横は表示されないよ！
-    接続が切れたら自動でつなぎ直すよ！距離は見えている大きさからの目安だよ！運転中の確認には使わないでね！</p>
+    <p class="note">見えるのは前だけだよ！短いコードは当てられやすいから、外では「作る」の長いコードが安全だよ！距離は目安だよ！</p>
   </section>
 </main>
 
@@ -178,7 +180,6 @@
     <span class="pill" id="camRoom"></span>
     <span class="pill" id="camPeer">確認側: まだいないよ</span>
     <span class="spacer"></span>
-    <button id="camReconnect" type="button">🔁 つなぎ直す</button>
     <button id="camBack" type="button">← 戻る</button>
   </div>
   <div id="camWrap">
@@ -189,16 +190,15 @@
     </div>
     <div class="errbar hidden" id="camErr"><span id="camErrText"></span><button id="camRetry" type="button">開き直す</button></div>
 
-    <div class="front-note"><span class="arrow">⬆️</span><span>このスマホを<b>前</b>に付けて、カメラを<b>前向き</b>にしてね！見えるのは前だけだよ！人は見つけたらすぐ送るよ！</span></div>
-
     <div class="lens-field">
-      <label for="lensSelect">レンズ（広角）</label>
+      <label for="lensSelect">レンズ（前に付けて前向きにしてね！）</label>
       <select id="lensSelect">
         <option value="">🌐 自動（超広角 約120°を優先するよ！）</option>
       </select>
       <p id="lensInfo">カメラを開くと、使えるレンズが出るよ！</p>
     </div>
 
+    <details class="more"><summary>詳しく見る</summary>
     <div class="controls">
       <button id="flipBtn" type="button">🔄 カメラ切替</button>
       <button id="demoPubBtn" type="button">🧪 デモ送信 OFF</button>
@@ -216,6 +216,7 @@
 
     <h2 class="list-title">見つけたもの（近い順）</h2>
     <div id="detList" class="det-list"><div class="empty">まだ何も見つけてないよ！</div></div>
+    </details>
   </div>
 </section>
 
@@ -226,11 +227,9 @@
       <span class="pill"><span class="dot" id="viewDot"></span><span id="viewStatus">接続中…</span></span>
       <span class="pill" id="viewRoom"></span>
       <span class="pill" id="viewPeer">撮影側: まだいないよ</span>
-      <span class="pill" id="viewCount">0 個</span>
       <span class="spacer"></span>
-      <button id="detailBtn" type="button">📋 詳細一覧</button>
+      <button id="detailBtn" type="button">📋 一覧</button>
       <button id="demoBtn" type="button">🧪 デモ</button>
-      <button id="viewReconnect" type="button">🔁 つなぎ直す</button>
       <button id="viewBack" type="button">← 戻る</button>
     </div>
     <div id="viewStage">
@@ -239,26 +238,16 @@
         <button id="zoomIn" type="button" aria-label="拡大">＋</button>
         <div id="zoomLabel">10m</div>
         <button id="zoomOut" type="button" aria-label="縮小">－</button>
-        <button class="zoomPreset" data-range="5" type="button">近く5m</button>
-        <button class="zoomPreset sel" data-range="10" type="button">10m</button>
-        <button class="zoomPreset" data-range="20" type="button">遠く20m</button>
       </div>
+      <div id="liveBadge" class="hidden">● LIVE 映像</div>
       <div id="waitMsg">撮影側のスマホを待ってるよ…</div>
       <div id="alertMsg" class="hidden">⚠️ 近くに何かあるよ！</div>
     </div>
-    <div id="detailPanel">
+    <div id="detailPanel" class="hidden">
       <div class="head"><b>詳細一覧（近い順）</b><span id="camInfoLine"></span></div>
       <div id="viewDetList" class="det-list"><div class="empty">まだ何も見つけてないよ！</div></div>
     </div>
-    <div class="legend">
-      <span><i></i>車</span>
-      <span><i class="person"></i>人</span>
-      <span><i class="wall"></i>壁・障害物</span>
-      <span>目盛りは 1m ごと・太い輪は 5m ごと</span>
-      <span>ピンチで拡大・縮小できるよ</span>
-      <span>⬇️ 近づいてる</span>
-      <span>⬆️ 前だけ見えるよ</span>
-    </div>
+    <div class="hintbar">ピンチで拡大・縮小／目盛りは1mごと／前だけ見えるよ</div>
   </div>
 </section>
 
@@ -302,7 +291,7 @@ var active = false;           /* 撮影/確認画面にいるか */
 var sessionId = Math.random().toString(16).slice(2,10);
 var msgSeq = 0;
 var mqttClients = [];         /* {name,url,client,connected,createdAt} */
-var topicDet = "", topicPresence = "";
+var topicDet = "", topicPresence = "", topicImg = "";
 var roomKey = null;
 var lastPeerAt = 0, peerInfo = null;   /* 相手の presence */
 var lastSentAt = 0, sentCount = 0;
@@ -342,6 +331,7 @@ function deriveRoom(roomCode){
     var base = "ao-surround-view/" + hex.slice(0,32);
     topicDet = base + "/det";
     topicPresence = base + "/presence";
+    topicImg = base + "/img";
     roomCheck = hex.slice(0,4);   /* 2台で見比べる確認コード */
     return crypto.subtle.importKey("raw", bytes.slice(0,32), {name:"AES-GCM"}, false,
       ["encrypt","decrypt"]);
@@ -529,8 +519,6 @@ function backHome(){
 }
 $("camBack").onclick = backHome;
 $("viewBack").onclick = backHome;
-$("camReconnect").onclick = function(){ reconnectAll(true); };
-$("viewReconnect").onclick = function(){ reconnectAll(false); };
 function reconnectAll(reopenCam){
   disconnectMqtt();
   setTimeout(function(){ if (active) connectMqtt(); }, 250);
@@ -557,10 +545,10 @@ function setStatus(){
     dot.className = "dot bad"; return;
   }
   if (n > 0){
-    label.textContent = "つながったよ！（" + n + "/" + total + "）";
+    label.textContent = "つながったよ！";
     dot.className = "dot ok";
   } else {
-    label.textContent = "接続中…自動でつなぎ直すよ";
+    label.textContent = "接続中…";
     dot.className = "dot";
   }
 }
@@ -586,7 +574,7 @@ function connectBroker(b){
   mqttClients.push(wrap);
   client.on("connect", function(){
     wrap.connected = true; wrap.createdAt = Date.now();
-    if (role === "view") client.subscribe([topicDet, topicPresence], {qos:0});
+    if (role === "view") client.subscribe([topicDet, topicPresence, topicImg], {qos:0});
     else client.subscribe([topicPresence], {qos:0});
     setStatus();
     sendPresence();   /* つながったらすぐ相手に知らせるよ */
@@ -628,6 +616,9 @@ function onMessage(topic, data){
   } else if (topic === topicDet && role === "view"){
     lastPeerAt = Date.now();
     onDetections(data);
+  } else if (topic === topicImg && role === "view"){
+    lastPeerAt = Date.now();
+    onLiveImage(data);
   }
 }
 function publish(topic, obj){
@@ -667,10 +658,7 @@ function startTicker(){
     setStatus();
     var peerAlive = Date.now() - lastPeerAt < 6000;
     var peerName = role === "cam" ? "確認側" : "撮影側";
-    var peerText = lastPeerAt
-      ? peerName + ": " + (peerAlive ? "いるよ" : "いなくなったかも") +
-        "・" + timeText(lastPeerAt) + "（" + agoText(lastPeerAt) + "）"
-      : peerName + ": まだいないよ";
+    var peerText = peerName + ": " + (peerAlive ? "いるよ！" : "まだいないよ");
     $(role === "cam" ? "camPeer" : "viewPeer").textContent = peerText;
     if (role === "cam"){
       $("stPeer").textContent = peerText.replace(peerName + ": ", "");
@@ -786,14 +774,34 @@ $("demoPubBtn").onclick = function(){
   if (demoPub) startDemoPublish(); else stopDemoPublish();
 };
 
+var frameTimer = null, lastFrameSentAt = 0;
+var frameCanvas = document.createElement("canvas");
+/* 小さめ・低フレームレートで映像も送るよ（確認側で半透明に重なるよ） */
+function captureAndSendFrame(){
+  if (!active || role !== "cam" || demoPub) return;
+  if (Date.now() - lastPeerAt > 8000) return;   /* 見る人がいない時は送らないよ */
+  var now = Date.now();
+  var interval = lastSentDetCount > 0 ? 450 : 1200;
+  if (now - lastFrameSentAt < interval) return;
+  var v = $("video");
+  if (!v.videoWidth || v.readyState < 2) return;
+  frameCanvas.width = 288; frameCanvas.height = 216;
+  frameCanvas.getContext("2d").drawImage(v, 0, 0, 288, 216);
+  var b64 = frameCanvas.toDataURL("image/jpeg", 0.45).split(",")[1];
+  if (b64 && b64.length < 70000 && publish(topicImg, {img:b64, t:now}))
+    lastFrameSentAt = now;
+}
 function startCameraSide(){
   detecting = false; camTracks = []; inputW = 640; inferEma = 0; fpsNow = 0;
   resetLensProbe();
   openCamera();
   loadModel(false);
+  clearInterval(frameTimer);
+  frameTimer = setInterval(captureAndSendFrame, 150);
 }
 function stopCameraSide(){
   detecting = false; detectGen++; demoPub = false;
+  clearInterval(frameTimer); frameTimer = null;
   $("demoPubBtn").textContent = "🧪 デモ送信 OFF";
   stopDemoPublish();
   if (stream){ stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; }
@@ -1114,12 +1122,13 @@ function trackDets(dets){
       best.vel = best.vel == null ? vel : best.vel * 0.6 + vel * 0.4;
       best.dist = newDist;
       best.cx += (d.cx - best.cx) * 0.6;
+      best.bbox = d.bbox;
       best.score = d.score; best.name = d.name;
       best.sizeW = d.sizeW; best.sizeH = d.sizeH;
       best.hits++; best.seenAt = now; best.matched = true;
       out.push(best);
     } else {
-      var t = {type:d.type, name:d.name, score:d.score, cx:d.cx, dist:d.dist,
+      var t = {type:d.type, name:d.name, score:d.score, cx:d.cx, dist:d.dist, bbox:d.bbox,
                sizeW:d.sizeW, sizeH:d.sizeH, vel:null,
                hits:1, seenAt:now, matched:true};
       camTracks.push(t);
@@ -1136,7 +1145,7 @@ function trackDets(dets){
             bearing:Math.round(bearingOf(t.cx, currentFov)*10)/10,
             dist:Math.round(t.dist*10)/10,
             vel:t.vel == null ? null : Math.round(t.vel*10)/10,
-            sizeW:t.sizeW, sizeH:t.sizeH};
+            sizeW:t.sizeW, sizeH:t.sizeH, bbox:t.bbox};
   });
 }
 function detectLoop(gen){
@@ -1186,6 +1195,8 @@ function detectLoop(gen){
       return {
         type:info.type, name:info.name, score:Math.round(p.score*100),
         cx:x + w/2, w:w, h:h, sizeW:info.rw, sizeH:info.rh,
+        bbox:[Math.round(x*1000)/1000, Math.round(y*1000)/1000,
+              Math.round(w*1000)/1000, Math.round(h*1000)/1000],
         dist:estimateDist(info, w, h, aspect)
       };
     });
@@ -1251,9 +1262,16 @@ function startDemoPublish(){
       {type:"bike", name:"自転車", score:81, cx:0.82,
        dist:5.5 + Math.sin(t*0.9)*1.2, vel:Math.cos(t*0.9)*1.1, sizeW:0.6, sizeH:1.1}
     ];
-    dets.forEach(function(d){ d.bearing = bearingOf(d.cx, currentFov); });
+    dets.forEach(function(d){
+      d.bearing = bearingOf(d.cx, currentFov);
+      d.bbox = [clamp(d.cx - 0.11, 0, 0.9), d.type === "person" ? 0.3 : 0.42, 0.22, 0.42];
+    });
     renderDetRows($("detList"), dets);
     publish(topicDet, {dir:"front", fov:currentFov, t:Date.now(), dets:dets});
+    if (Date.now() - lastFrameSentAt > 700){
+      lastFrameSentAt = Date.now();
+      publish(topicImg, {img:demoImageB64(), t:Date.now()});
+    }
   }, 180);
 }
 function stopDemoPublish(){ clearInterval(demoTimer); demoTimer = null; }
@@ -1264,11 +1282,50 @@ function stopDemoPublish(){ clearInterval(demoTimer); demoTimer = null; }
 var objects = [];
 var lastDataAt = 0, viewRaf = null, demoView = false, demoViewTimer = null;
 var viewFov = 72;
-var detailOpen = true, lastDetailRenderAt = 0;
+var detailOpen = false, lastDetailRenderAt = 0;
+var liveImg = null, liveImgAt = 0, liveBadgeShown = false;
+function onLiveImage(data){
+  var b64 = data && data.img;
+  if (typeof b64 !== "string" || b64.length > 90000 ||
+      !/^[A-Za-z0-9+/=]+$/.test(b64)) return;
+  var img = new Image();
+  img.onload = function(){ liveImg = img; liveImgAt = Date.now(); };
+  img.src = "data:image/jpeg;base64," + b64;
+}
+/* デモ用の絵（本物の映像じゃないよ。切り抜き表示を試すためだよ） */
+var demoImgCache = "";
+function demoImageB64(){
+  if (demoImgCache) return demoImgCache;
+  var c = document.createElement("canvas"); c.width = 480; c.height = 360;
+  var x = c.getContext("2d");
+  var g = x.createLinearGradient(0,0,0,360);
+  g.addColorStop(0,"#7fb2d9"); g.addColorStop(.55,"#cfe3ee"); g.addColorStop(.56,"#5a5e63"); g.addColorStop(1,"#33363b");
+  x.fillStyle = g; x.fillRect(0,0,480,360);
+  x.fillStyle = "#e8e8e8";
+  x.beginPath(); x.moveTo(228,360); x.lineTo(238,205); x.lineTo(244,205); x.lineTo(258,360); x.fill();
+  x.fillStyle = "#b03a2e"; roundRect(x,300,150,110,62,12); x.fill();
+  x.fillStyle = "#7b241c"; roundRect(x,322,128,66,34,10); x.fill();
+  x.fillStyle = "#2e6da4"; roundRect(x,60,158,96,54,12); x.fill();
+  x.fillStyle = "#1b4f72"; roundRect(x,80,138,56,30,9); x.fill();
+  x.fillStyle = "#f5c542"; x.beginPath(); x.arc(240,118,17,0,7); x.fill();
+  x.fillStyle = "#27ae60"; roundRect(x,222,134,36,74,14); x.fill();
+  x.fillStyle = "#222"; x.font = "bold 22px sans-serif"; x.fillText("デモ映像", 16, 34);
+  demoImgCache = c.toDataURL("image/jpeg", 0.6).split(",")[1];
+  return demoImgCache;
+}
 
 $("detailBtn").onclick = function(){
   detailOpen = !detailOpen;
   $("detailPanel").classList.toggle("hidden", !detailOpen);
+  if (detailOpen){
+    var now = Date.now();
+    renderDetRows($("viewDetList"), objects.filter(function(o){
+      return now - o.seenAt < 3000;
+    }).map(function(o){
+      return {type:o.type, name:o.name, score:o.score, bearing:o.targetBearing,
+              dist:o.targetDist, vel:o.vel, sizeW:o.sizeW};
+    }));
+  }
 };
 /* ---------- 地図みたいな拡大・縮小 ----------
    viewRange = 自分の車から画面の上まで何m見えるか（4〜24m） */
@@ -1328,26 +1385,31 @@ $("demoBtn").onclick = function(){
       peerInfo = {role:"cam", lens:"camera2 2, facing back（デモ）", fov:120,
                   ultra:true, zoom:0.5, res:"1280×960", fps:12.5,
                   model:"使えるよ！（軽量モデル・リアルタイム優先）"};
+      onLiveImage({img:demoImageB64()});
       onDetections({dir:"front", fov:120, dets:[
         {type:"car", name:"車", score:93, cx:0.74, dist:8 + Math.sin(t*0.5)*3,
-         vel:Math.cos(t*0.5)*1.5, sizeW:1.8, sizeH:1.5},
+         vel:Math.cos(t*0.5)*1.5, sizeW:1.8, sizeH:1.5, bbox:[0.62,0.35,0.23,0.24]},
         {type:"car", name:"車", score:90, cx:0.24, dist:11 + Math.cos(t*0.35)*3,
-         vel:-Math.sin(t*0.35)*1.1, sizeW:1.8, sizeH:1.5},
+         vel:-Math.sin(t*0.35)*1.1, sizeW:1.8, sizeH:1.5, bbox:[0.12,0.38,0.2,0.21]},
         {type:"person", name:"人", score:87, cx:0.5 + Math.sin(t*0.6)*0.3,
-         dist:4 + Math.sin(t*0.8)*1.2, vel:Math.cos(t*0.8)*1.0, sizeW:0.45, sizeH:1.65},
+         dist:4 + Math.sin(t*0.8)*1.2, vel:Math.cos(t*0.8)*1.0, sizeW:0.45, sizeH:1.65,
+         bbox:[0.46,0.28,0.08,0.3]},
         {type:"bike", name:"自転車", score:82, cx:0.88, dist:6 + Math.sin(t*0.7)*1.5,
-         vel:Math.cos(t*0.7)*1.0, sizeW:0.6, sizeH:1.1},
-        {type:"wall", name:"障害物", score:76, cx:0.5, dist:13, vel:0, sizeW:1.8, sizeH:0.85}
+         vel:Math.cos(t*0.7)*1.0, sizeW:0.6, sizeH:1.1, bbox:[0.82,0.45,0.12,0.2]},
+        {type:"wall", name:"障害物", score:76, cx:0.5, dist:13, vel:0, sizeW:1.8, sizeH:0.85,
+         bbox:[0.42,0.5,0.16,0.12]}
       ]});
     }, 180);
   } else {
     clearInterval(demoViewTimer); objects = []; viewFov = 72; peerInfo = null;
+    liveImg = null; liveImgAt = 0;
     renderDetRows($("viewDetList"), []);
   }
 };
 
 function onDetections(data){
   lastDataAt = Date.now();
+  $("waitMsg").classList.add("hidden");
   if (data.fov) viewFov = clamp(numOr(data.fov, 72), 50, 130);
   var dets = data.dets || [];
   if (!dets.length){
@@ -1369,7 +1431,9 @@ function onDetections(data){
             dist:clamp(numOr(d.dist, 6), 0.8, 25),
             vel:d.vel == null ? null : clamp(numOr(d.vel, 0), -10, 10),
             sizeW:d.sizeW == null ? null : clamp(numOr(d.sizeW, 0), 0, 10),
-            sizeH:d.sizeH == null ? null : clamp(numOr(d.sizeH, 0), 0, 10)};
+            sizeH:d.sizeH == null ? null : clamp(numOr(d.sizeH, 0), 0, 10),
+            bbox:(Array.isArray(d.bbox) && d.bbox.length === 4)
+              ? d.bbox.map(function(v){ return clamp(numOr(v, 0), 0, 1); }) : null};
   });
   fresh.forEach(function(f){
     var best = null, bestScore = 1e9;
@@ -1381,12 +1445,12 @@ function onDetections(data){
     if (best && bestScore < 60){
       best.targetBearing = f.bearing; best.targetDist = f.dist;
       best.name = f.name; best.score = f.score; best.vel = f.vel;
-      best.sizeW = f.sizeW; best.sizeH = f.sizeH;
+      best.sizeW = f.sizeW; best.sizeH = f.sizeH; best.bbox = f.bbox;
       best.seenAt = Date.now(); best.matched = true;
     } else {
       objects.push({type:f.type, name:f.name, score:f.score,
         bearing:f.bearing, dist:f.dist, vel:f.vel,
-        sizeW:f.sizeW, sizeH:f.sizeH,
+        sizeW:f.sizeW, sizeH:f.sizeH, bbox:f.bbox,
         targetBearing:f.bearing, targetDist:f.dist,
         seenAt:Date.now(), matched:true, born:Date.now()});
     }
@@ -1426,7 +1490,7 @@ function updateViewHeader(){
   }
 }
 function startViewSide(){
-  objects = []; lastDataAt = 0; viewFov = 72;
+  objects = []; lastDataAt = 0; viewFov = 72; liveImg = null; liveImgAt = 0;
   renderDetRows($("viewDetList"), []);
   if (!viewRaf) drawTopView();
 }
@@ -1442,81 +1506,138 @@ function roundRect(ctx,x,y,w,h,r){
   ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
   ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
 }
+/* ---------- 少し3D表示（斜め上から見た俯瞰） ----------
+   地面の奥行きは TILT 倍に圧縮して、物は高さぶん上に立たせるよ。
+   1m目盛り・輪はそのまま地面の距離だよ */
+var TILT = 0.72, viewW = 0;
 function drawOwnCar(ctx, cx, cy, s){
-  var w = 1.9*s, h = 4.6*s;
+  var w = 1.9*s, h = 4.6*s*TILT, lift = 0.78*s, top = -h/2 - lift;
   ctx.save(); ctx.translate(cx,cy);
-  ctx.fillStyle = "rgba(0,0,0,.35)";
-  roundRect(ctx,-w/2+3,-h/2+5,w,h,w*0.32); ctx.fill();
+  ctx.fillStyle = "rgba(0,0,0,.4)";
+  ctx.beginPath(); ctx.ellipse(3, h/2 - 2, w*0.58, h*0.16, 0, 0, 7); ctx.fill();
+  /* 車体の側面（立体感） */
+  var side = ctx.createLinearGradient(-w/2,0,w/2,0);
+  side.addColorStop(0,"#5f646d"); side.addColorStop(.5,"#9aa0a8"); side.addColorStop(1,"#565b63");
+  ctx.fillStyle = side;
+  roundRect(ctx,-w/2,top,w,h+lift,w*0.3); ctx.fill();
+  /* 上面 */
   var grad = ctx.createLinearGradient(-w/2,0,w/2,0);
-  grad.addColorStop(0,"#8f959e"); grad.addColorStop(.5,"#d7dade"); grad.addColorStop(1,"#878d96");
+  grad.addColorStop(0,"#a8adb6"); grad.addColorStop(.5,"#e2e5ea"); grad.addColorStop(1,"#9aa0a8");
   ctx.fillStyle = grad;
-  roundRect(ctx,-w/2,-h/2,w,h,w*0.34); ctx.fill();
+  roundRect(ctx,-w/2,top,w,h,w*0.34); ctx.fill();
   ctx.fillStyle = "#2b2e33";
-  roundRect(ctx,-w*0.40,-h*0.30,w*0.80,h*0.20,w*0.16); ctx.fill();
-  ctx.fillStyle = "#b9bec6";
-  roundRect(ctx,-w*0.42,-h*0.08,w*0.84,h*0.30,w*0.14); ctx.fill();
+  roundRect(ctx,-w*0.40,top+h*0.16,w*0.80,h*0.20,w*0.16); ctx.fill();
+  ctx.fillStyle = "#c6cbd2";
+  roundRect(ctx,-w*0.42,top+h*0.40,w*0.84,h*0.30,w*0.14); ctx.fill();
   ctx.fillStyle = "#2b2e33";
-  roundRect(ctx,-w*0.40,h*0.24,w*0.80,h*0.15,w*0.14); ctx.fill();
+  roundRect(ctx,-w*0.40,top+h*0.74,w*0.80,h*0.15,w*0.14); ctx.fill();
   ctx.fillStyle = "#fff6c9";
-  roundRect(ctx,-w*0.44,-h*0.50,w*0.24,h*0.045,4); ctx.fill();
-  roundRect(ctx, w*0.20,-h*0.50,w*0.24,h*0.045,4); ctx.fill();
-  ctx.fillStyle = "#c0392b";
-  roundRect(ctx,-w*0.44,h*0.455,w*0.24,h*0.04,4); ctx.fill();
-  roundRect(ctx, w*0.20,h*0.455,w*0.24,h*0.04,4); ctx.fill();
+  roundRect(ctx,-w*0.44,top+2,w*0.24,5,3); ctx.fill();
+  roundRect(ctx, w*0.20,top+2,w*0.24,5,3); ctx.fill();
   ctx.fillStyle = "#17181a";
-  [[-w/2,-h*0.34],[w/2,-h*0.34],[-w/2,h*0.28],[w/2,h*0.28]].forEach(function(p){
-    roundRect(ctx,p[0]-w*0.055,p[1],w*0.11,h*0.13,3); ctx.fill();
+  [[-w/2,-h*0.30],[w/2,-h*0.30],[-w/2,h*0.34],[w/2,h*0.34]].forEach(function(p){
+    ctx.beginPath(); ctx.ellipse(p[0],p[1],w*0.07,h*0.11,0,0,7); ctx.fill();
   });
   ctx.restore();
 }
-function drawObject(ctx, o, x, y, s, now){
+/* 見つけた物の切り抜き（リアルタイム映像から）を物の上に小さく出すよ */
+var cropGroundX = 0;
+function drawCrop(ctx, o, topY, s, border){
+  if (!o.bbox || !liveImg || Date.now() - liveImgAt > 3500) return;
+  var iw = liveImg.naturalWidth, ih = liveImg.naturalHeight;
+  if (!iw || !ih) return;
+  var bx = o.bbox[0], by = o.bbox[1], bw = o.bbox[2], bh = o.bbox[3];
+  var padX = bw*0.18, padY = bh*0.18;
+  var sx = clamp(bx-padX,0,1)*iw, sy = clamp(by-padY,0,1)*ih;
+  var sw = clamp(bw+padX*2,0.02,1)*iw, sh = clamp(bh+padY*2,0.02,1)*ih;
+  var aspect = clamp(sw/sh, 0.55, 1.7);
+  var dw = clamp(2.1*s, 52, 98), dh = dw/aspect;
+  if (dh > 72){ dh = 72; dw = dh*aspect; }
+  if (dh < 38){ dh = 38; dw = dh*aspect; }
+  var dx = clamp(-dw/2, -cropGroundX + 4, viewW - cropGroundX - dw - 4), dy = topY - dh - 12;
+  ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0, dy+dh); ctx.lineTo(0, topY+4); ctx.stroke();
+  ctx.save();
+  roundRect(ctx,dx,dy,dw,dh,10); ctx.clip();
+  ctx.globalAlpha *= 0.97;
+  ctx.drawImage(liveImg, sx, sy, sw, sh, dx, dy, dw, dh);
+  ctx.restore();
+  ctx.strokeStyle = border; ctx.lineWidth = 2.5;
+  roundRect(ctx,dx,dy,dw,dh,10); ctx.stroke();
+}
+function drawObject(ctx, o, x, y, s, now, showCrop){
   var c = cautionOf(o.dist);
   var alpha = clamp(1 - (now - o.seenAt)/3000, 0, 1);
   var pop = 0.85 + 0.15 * clamp((now - (o.born||now))/250, 0, 1);
   ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x,y); ctx.scale(pop,pop);
   var body = c.cls === "danger" ? "#e86a5a" :
              (c.cls === "warn" || c.cls === "near") ? "#e8a13a" : "#c9ccd2";
-  var dark = c.cls === "danger" ? "#7a2418" :
-             (c.cls === "warn" || c.cls === "near") ? "#8a5a12" : "#6d727b";
+  var dark = c.cls === "danger" ? "#8a2c1c" :
+             (c.cls === "warn" || c.cls === "near") ? "#96600f" : "#6d727b";
+  var topY = 0, labelY = 18;
+  /* 地面の影 */
+  ctx.fillStyle = "rgba(0,0,0,.35)";
+  ctx.beginPath();
+  ctx.ellipse(2, 3, (o.type==="person"?0.42:o.type==="wall"?1.1:0.95)*s,
+              0.22*s, 0, 0, 7); ctx.fill();
   if (o.type === "person"){
-    ctx.fillStyle = "rgba(0,0,0,.3)";
-    ctx.beginPath(); ctx.ellipse(2,5,0.46*s,0.26*s,0,0,7); ctx.fill();
+    var lift = 1.65*s*0.52;
+    ctx.strokeStyle = dark; ctx.lineWidth = Math.max(3, 0.13*s); ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-0.1*s,0); ctx.lineTo(-0.07*s,-lift*0.45); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo( 0.1*s,0); ctx.lineTo( 0.07*s,-lift*0.45); ctx.stroke();
     ctx.fillStyle = body;
-    ctx.beginPath(); ctx.arc(0,0,0.46*s,0,7); ctx.fill();
-    ctx.fillStyle = dark;
-    ctx.beginPath(); ctx.arc(0,0,0.23*s,0,7); ctx.fill();
+    roundRect(ctx,-0.24*s,-lift,0.48*s,lift*0.62,0.2*s); ctx.fill();
+    ctx.fillStyle = "#eef0f3"; ctx.strokeStyle = dark; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0,-lift-0.22*s,0.24*s,0,7); ctx.fill(); ctx.stroke();
+    topY = -lift - 0.46*s; labelY = 20;
   } else if (o.type === "wall"){
-    var ww = clamp((o.sizeW || 2.2), 1.2, 3.6)*s, wh = 0.55*s;
-    ctx.fillStyle = body; roundRect(ctx,-ww/2,-wh/2,ww,wh,6); ctx.fill();
-    ctx.save(); roundRect(ctx,-ww/2,-wh/2,ww,wh,6); ctx.clip();
-    ctx.strokeStyle = dark; ctx.lineWidth = 4;
-    for (var i=-ww;i<ww;i+=14){ ctx.beginPath(); ctx.moveTo(i,wh/2); ctx.lineTo(i+wh,-wh/2); ctx.stroke(); }
-    ctx.restore();
-  } else {
-    var dims = {car:[1.85,4.5], truck:[2.2,6.5], bus:[2.4,9], bike:[0.7,1.9]}[o.type] || [1.85,4.5];
-    var w = dims[0]*s, h = dims[1]*s;
-    ctx.fillStyle = "rgba(0,0,0,.3)";
-    roundRect(ctx,-w/2+3,-h/2+5,w,h,w*0.3); ctx.fill();
+    var ww = clamp((o.sizeW || 2.2), 1.2, 3.6)*s;
+    var wl = clamp(o.sizeH || 0.85, 0.4, 2.5)*s*0.52;
     ctx.fillStyle = body;
-    roundRect(ctx,-w/2,-h/2,w,h,w*0.32); ctx.fill();
+    roundRect(ctx,-ww/2,-wl,ww,wl,5); ctx.fill();
+    ctx.save(); roundRect(ctx,-ww/2,-wl,ww,wl,5); ctx.clip();
+    ctx.strokeStyle = dark; ctx.lineWidth = 4;
+    for (var i=-ww;i<ww;i+=14){ ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i+wl,-wl); ctx.stroke(); }
+    ctx.restore();
     ctx.fillStyle = dark;
-    roundRect(ctx,-w*0.4,-h*0.28,w*0.8,h*0.18,w*0.14); ctx.fill();
-    roundRect(ctx,-w*0.4,h*0.16,w*0.8,h*0.14,w*0.12); ctx.fill();
-    ctx.fillStyle = c.cls ? "#a96f14" : "#a9aeb7";
-    roundRect(ctx,-w*0.42,-h*0.06,w*0.84,h*0.2,w*0.12); ctx.fill();
+    roundRect(ctx,-ww/2,-wl-0.16*s,ww,0.18*s,4); ctx.fill();
+    topY = -wl - 0.18*s; labelY = 20;
+  } else {
+    var dims = {car:[1.85,4.5,1.5], truck:[2.2,6.5,2.8], bus:[2.4,9,3.0], bike:[0.7,1.9,1.1]}[o.type] || [1.85,4.5,1.5];
+    var w = dims[0]*s, h = dims[1]*s*TILT, lift2 = dims[2]*s*0.4;
+    var top2 = -h/2 - lift2;
+    ctx.fillStyle = dark;
+    roundRect(ctx,-w/2,top2,w,h+lift2,w*0.3); ctx.fill();
+    ctx.fillStyle = body;
+    roundRect(ctx,-w/2,top2,w,h,w*0.32); ctx.fill();
+    /* 屋根をもう一段高く */
+    var cabLift = lift2*0.5;
+    ctx.fillStyle = dark;
+    roundRect(ctx,-w*0.4,top2+h*0.22-cabLift,w*0.8,h*0.44+cabLift,w*0.16); ctx.fill();
+    ctx.fillStyle = c.cls ? "#f2c063" : "#dde1e7";
+    roundRect(ctx,-w*0.4,top2+h*0.22-cabLift,w*0.8,h*0.44,w*0.16); ctx.fill();
+    ctx.fillStyle = "#2b2e33";
+    roundRect(ctx,-w*0.4,top2+h*0.22-cabLift,w*0.8,h*0.13,w*0.1); ctx.fill();
+    ctx.fillStyle = "#17181a";
+    [[-w/2,-h*0.32],[w/2,-h*0.32],[-w/2,h*0.36],[w/2,h*0.36]].forEach(function(p){
+      ctx.beginPath(); ctx.ellipse(p[0],p[1],Math.max(2.5,w*0.06),h*0.09,0,0,7); ctx.fill();
+    });
+    topY = top2 + h*0.22 - cabLift; labelY = h/2 + 20;
   }
-  ctx.globalAlpha = alpha;
+  cropGroundX = x;
+  if (showCrop) drawCrop(ctx, o, topY, s,
+    c.cls === "danger" ? "#ff6b5a" : c.cls ? "#ffb020" : "rgba(255,255,255,.9)");
   ctx.font = "bold " + Math.min(18, Math.max(12, 0.42*s)) + "px sans-serif";
   ctx.textAlign = "center";
   var arrow = o.vel != null && o.vel < -0.3 ? " ⬇️" :
               o.vel != null && o.vel > 0.3 ? " ⬆️" : "";
   var label = o.name + " " + o.dist.toFixed(1) + "m" + arrow;
   var tw = ctx.measureText(label).width;
-  var ly = (o.type === "person" ? 0.55*s : o.type === "wall" ? 0.62*s : 2.55*s) + 8;
-  ctx.fillStyle = "rgba(12,13,15,.75)";
-  roundRect(ctx,-tw/2-7,ly-15,tw+14,21,10); ctx.fill();
+  var lx = clamp(0, -x + tw/2 + 10, viewW - x - tw/2 - 10);
+  ctx.fillStyle = "rgba(12,13,15,.78)";
+  roundRect(ctx,lx-tw/2-7,labelY-15,tw+14,21,10); ctx.fill();
   ctx.fillStyle = c.cls === "danger" ? "#ff8a8a" : c.cls ? "#ffb020" : "#eef0f3";
-  ctx.fillText(label, 0, ly);
+  ctx.fillText(label, lx, labelY);
   ctx.restore();
 }
 
@@ -1524,6 +1645,7 @@ function drawTopView(){
   viewRaf = requestAnimationFrame(drawTopView);
   var stage = $("viewStage"), c = $("topCanvas");
   var W = stage.clientWidth, H = stage.clientHeight;
+  viewW = W;
   if (!W || !H) return;
   var dpr = Math.min(devicePixelRatio || 1, 2);
   if (c.width !== Math.round(W*dpr) || c.height !== Math.round(H*dpr)){
@@ -1533,84 +1655,100 @@ function drawTopView(){
   ctx.setTransform(dpr,0,0,dpr,0,0);
   var now = Date.now();
 
-  ctx.fillStyle = "#26282c"; ctx.fillRect(0,0,W,H);
-  /* 拡大・縮小をなめらかにするよ。viewRange m が車から上端までに入るよ */
+  ctx.fillStyle = "#1d1f23"; ctx.fillRect(0,0,W,H);
   viewRange += (targetRange - viewRange) * 0.18;
   if (Math.abs(targetRange - viewRange) < 0.01) viewRange = targetRange;
   var cx = W/2;
-  var cy = H * clamp(0.56 + (viewRange - 5) * 0.008, 0.56, 0.68);
-  var s = Math.max(6, (cy - 34) / viewRange);   /* 1mあたりのpx */
+  var cy = H * clamp(0.58 + (viewRange - 5) * 0.007, 0.58, 0.68);
+  var s = Math.max(6, Math.min((cy - 30) / (viewRange * 0.85), W / (viewRange * 1.35)));
 
-  ctx.fillStyle = "#2e3036";
+  var halfFov = viewFov * Math.PI/360;
+  var ox = cx, oy = cy - 2.3*s*TILT;                    /* カメラの位置（車の前） */
+  var L = (viewRange + 8) * s;
+  var wedge = [[ox,oy],
+    [ox - Math.sin(halfFov)*L, oy - Math.cos(halfFov)*L*TILT],
+    [ox + Math.sin(halfFov)*L, oy - Math.cos(halfFov)*L*TILT]];
+  function wedgePath(){
+    ctx.beginPath();
+    ctx.moveTo(wedge[0][0],wedge[0][1]);
+    ctx.lineTo(wedge[1][0],wedge[1][1]);
+    ctx.lineTo(wedge[2][0],wedge[2][1]);
+    ctx.closePath();
+  }
+
+  /* リアルタイム映像を半透明で前の範囲に重ねるよ */
+  var imgFresh = liveImg && now - liveImgAt < 3500;
+  if (imgFresh){
+    ctx.save(); wedgePath(); ctx.clip();
+    var iw = liveImg.naturalWidth, ih = liveImg.naturalHeight;
+    var sc = Math.max(W/iw, (oy+20)/ih);
+    ctx.globalAlpha = 0.32;
+    ctx.drawImage(liveImg, (W-iw*sc)/2, oy+20-ih*sc, iw*sc, ih*sc);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "rgba(18,19,22,.42)"; ctx.fillRect(0,0,W,oy+20);
+    ctx.restore();
+  }
+  var showLive = !!imgFresh;
+  if (showLive !== liveBadgeShown){
+    liveBadgeShown = showLive;
+    $("liveBadge").classList.toggle("hidden", !showLive);
+  }
+
+  /* 道路と1m目盛り */
+  ctx.fillStyle = "rgba(52,55,62,.55)";
   ctx.fillRect(cx - 5.6*s, 0, 11.2*s, H);
-  /* 1mごとの目盛り（格子）。5mごとは少し濃いよ */
   ctx.lineWidth = 1;
-  for (var gx = -20; gx <= 20; gx++){
+  for (var gx = -24; gx <= 24; gx++){
     var px = cx + gx*s;
     if (px < 0 || px > W) continue;
-    ctx.strokeStyle = gx % 5 === 0 ? "rgba(255,255,255,.11)" : "rgba(255,255,255,.045)";
+    ctx.strokeStyle = gx % 5 === 0 ? "rgba(255,255,255,.13)" : "rgba(255,255,255,.05)";
     ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
   }
-  for (var gd = -8; gd <= 28; gd++){
-    var py = cy - gd*s;
+  for (var gd = -8; gd <= 32; gd++){
+    var py = cy - gd*s*TILT;
     if (py < 0 || py > H) continue;
-    ctx.strokeStyle = gd % 5 === 0 ? "rgba(255,255,255,.11)" : "rgba(255,255,255,.045)";
+    ctx.strokeStyle = gd % 5 === 0 ? "rgba(255,255,255,.13)" : "rgba(255,255,255,.05)";
     ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
   }
-  ctx.strokeStyle = "rgba(255,255,255,.28)"; ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(255,255,255,.3)"; ctx.lineWidth = 2;
   [-5.6, 5.6].forEach(function(lx){
     ctx.beginPath(); ctx.moveTo(cx + lx*s, 0); ctx.lineTo(cx + lx*s, H); ctx.stroke();
   });
-  ctx.strokeStyle = "rgba(255,255,255,.4)"; ctx.setLineDash([16,20]);
+  ctx.strokeStyle = "rgba(255,255,255,.42)"; ctx.setLineDash([16,20]);
   [-1.9, 1.9].forEach(function(lx){
     ctx.beginPath(); ctx.moveTo(cx + lx*s, -((now/28) % 36)); ctx.lineTo(cx + lx*s, H); ctx.stroke();
   });
   ctx.setLineDash([]);
 
-  /* 1mごとの輪。5mごとは太くて数字つき、近くを見てる時は1mごと数字つきだよ */
+  /* 1mごとの輪（楕円）。5mごとは太くて数字つきだよ */
   ctx.textAlign = "left";
-  for (var r = 1; r <= 28; r++){
-    if (r*s > Math.max(W,H) * 1.15) break;
+  for (var r = 1; r <= 32; r++){
+    if (r*s > Math.max(W,H) * 1.2) break;
     var major = r % 5 === 0;
-    ctx.strokeStyle = major ? "rgba(255,255,255,.24)" : "rgba(255,255,255,.08)";
+    ctx.strokeStyle = major ? "rgba(255,255,255,.26)" : "rgba(255,255,255,.09)";
     ctx.lineWidth = major ? 1.6 : 1;
-    ctx.beginPath(); ctx.arc(cx,cy,r*s,0,7); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx,cy,r*s,r*s*TILT,0,0,7); ctx.stroke();
     if (major || viewRange <= 7){
       ctx.font = (major ? "bold 12px" : "11px") + " sans-serif";
-      ctx.fillStyle = major ? "rgba(255,255,255,.6)" : "rgba(255,255,255,.4)";
-      ctx.fillText(r + "m", cx + r*s*0.72 + 3, cy - r*s*0.72);
+      ctx.fillStyle = major ? "rgba(255,255,255,.65)" : "rgba(255,255,255,.42)";
+      ctx.fillText(r + "m", cx + r*s*0.72 + 3, cy - r*s*TILT*0.72);
     }
   }
 
-  var halfFov = viewFov * Math.PI/360;
-  ctx.beginPath();
-  ctx.rect(0,0,W,H);
-  ctx.moveTo(cx,cy-2.3*s);
-  ctx.arc(cx,cy-2.3*s,Math.max(W,H)*1.2,-Math.PI/2-halfFov,-Math.PI/2+halfFov);
+  /* 見えない範囲（後ろ・横）を暗くするよ */
+  ctx.beginPath(); ctx.rect(0,0,W,H);
+  ctx.moveTo(wedge[0][0],wedge[0][1]);
+  ctx.lineTo(wedge[1][0],wedge[1][1]);
+  ctx.lineTo(wedge[2][0],wedge[2][1]);
   ctx.closePath();
-  ctx.fillStyle = "rgba(0,0,0,.42)";
-  ctx.fill("evenodd");
-  ctx.strokeStyle = "rgba(120,190,255,.5)"; ctx.lineWidth = 2; ctx.setLineDash([7,8]);
-  [-halfFov,halfFov].forEach(function(a){
-    ctx.beginPath(); ctx.moveTo(cx,cy-2.3*s);
-    ctx.lineTo(cx + Math.sin(a)*(viewRange+4)*s,
-               cy-2.3*s - Math.cos(a)*(viewRange+4)*s); ctx.stroke();
-  });
+  ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fill("evenodd");
+  ctx.strokeStyle = "rgba(120,190,255,.55)"; ctx.lineWidth = 2; ctx.setLineDash([7,8]);
+  ctx.beginPath(); ctx.moveTo(ox,oy); ctx.lineTo(wedge[1][0],wedge[1][1]); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(ox,oy); ctx.lineTo(wedge[2][0],wedge[2][1]); ctx.stroke();
   ctx.setLineDash([]);
-  ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center";
-  ctx.fillStyle = "rgba(255,255,255,.55)";
-  ctx.fillText("前 約" + Math.round(viewFov) + "°だけ見えるよ・後ろと横は見えないよ",
-    cx, Math.min(H-34, cy + 2.7*s + 18));
-  ctx.textAlign = "left";
-
-  var glowR = Math.min(11, viewRange) * s;
-  var glow = ctx.createRadialGradient(cx,cy-2*s,10,cx,cy-2*s,glowR);
-  glow.addColorStop(0,"rgba(255,244,190,.16)"); glow.addColorStop(1,"rgba(255,244,190,0)");
-  ctx.fillStyle = glow;
-  ctx.beginPath(); ctx.moveTo(cx,cy-2*s);
-  ctx.arc(cx,cy-2*s,glowR,-Math.PI/2-halfFov,-Math.PI/2+halfFov); ctx.closePath(); ctx.fill();
 
   objects = objects.filter(function(o){ return now - o.seenAt < 3000; });
+  var cropSet = objects.slice().sort(function(a,b){ return a.dist-b.dist; }).slice(0,6);
   var nearest = 99, nearestName = "";
   objects.slice().sort(function(a,b){ return b.dist - a.dist; }).forEach(function(o){
     o.bearing += (o.targetBearing - o.bearing) * 0.2;
@@ -1618,19 +1756,19 @@ function drawTopView(){
     if (o.dist < nearest){ nearest = o.dist; nearestName = o.name; }
     var rad = o.bearing * Math.PI/180;
     var x = cx + Math.sin(rad) * o.dist * s;
-    var y = cy - Math.cos(rad) * o.dist * s;
+    var y = cy - Math.cos(rad) * o.dist * s * TILT;
     if (o.dist < 4){
       ctx.strokeStyle = o.dist < 2 ? "rgba(255,82,82,.8)" :
                         o.dist < 3.5 ? "rgba(255,176,32,.6)" : "rgba(255,209,102,.45)";
       ctx.lineWidth = 2; ctx.setLineDash([5,6]);
       ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(x,y); ctx.stroke(); ctx.setLineDash([]);
     }
-    drawObject(ctx, o, x, y, s, now);
+    var os = s / (1 + o.dist * 0.015);   /* 遠い物は少し小さく（遠近感） */
+    drawObject(ctx, o, x, y, os, now, cropSet.indexOf(o) >= 0);
   });
 
   drawOwnCar(ctx, cx, cy, s);
-  /* 自分の位置と前の向き */
-  var ay = cy - 2.3*s - 12;
+  var ay = cy - 2.3*s*TILT - 0.78*s - 12;
   ctx.fillStyle = "#4da3ff";
   ctx.beginPath();
   ctx.moveTo(cx, ay - 9); ctx.lineTo(cx - 7, ay + 5); ctx.lineTo(cx + 7, ay + 5);
@@ -1638,8 +1776,9 @@ function drawTopView(){
   ctx.font = "bold 12px sans-serif"; ctx.textAlign = "left";
   ctx.fillStyle = "rgba(160,205,255,.95)";
   ctx.fillText("前", cx + 11, ay + 4);
-  ctx.fillStyle = "rgba(255,255,255,.55)";
+  ctx.fillStyle = "rgba(255,255,255,.6)";
   ctx.fillText("自分", cx + 1.1*s + 6, cy + 4);
+  ctx.fillText("後ろは見えないよ", cx - 52, Math.min(H-30, cy + 2.6*s*TILT + 20));
   /* 縮尺バー */
   var barM = viewRange <= 7 ? 1 : viewRange <= 14 ? 2 : 5;
   var barW = barM * s, bx = 14, by = H - 16;
@@ -1661,10 +1800,9 @@ function drawTopView(){
   } else {
     alert.className = "hidden";
   }
-  $("viewCount").textContent = objects.length + " 個" +
-    (nearest < 99 ? " ・一番近くて " + nearest.toFixed(1) + "m" : "");
   updateViewHeader();
 }
+
 </script>
 </body>
 </html>
