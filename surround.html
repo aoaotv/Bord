@@ -63,6 +63,9 @@
     text-align:center;padding:24px;color:var(--sub);line-height:1.8;background:#15171a;font-size:15px}
   .controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
   .controls .wide{grid-column:1/-1}
+  .lens-field{margin-top:14px}
+  .lens-field label{display:block;font-size:13px;color:var(--sub);margin-bottom:7px;font-weight:700}
+  #lensInfo{color:var(--sub);font-size:13px;line-height:1.6;margin:8px 2px 0}
   .front-note{display:flex;align-items:center;gap:10px;background:#16222f;border:1px solid #294766;
     border-radius:16px;padding:13px 15px;margin-top:14px;font-size:14px;line-height:1.6}
   .front-note .arrow{font-size:24px;line-height:1}
@@ -114,15 +117,15 @@
   </div>
 
   <div class="field">
-    <label for="roomInput">部屋コード（2台で同じにしてね！長いコードが鍵になるよ！）</label>
+    <label for="roomInput">部屋コード（2台で同じにしてね！1文字でも使えるよ！）</label>
     <div class="room-row">
-      <input id="roomInput" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="コードを作ってね！">
+      <input id="roomInput" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="1文字でもOKだよ！">
       <button id="diceBtn" type="button">🎲 作る</button>
       <button id="copyBtn" type="button">📋 コピー</button>
     </div>
   </div>
 
-  <p id="roomErr" class="hidden" style="color:var(--bad);font-weight:700;margin:0 0 12px">部屋コードは16文字以上にしてね！「作る」で安全なコードが出るよ！</p>
+  <p id="roomErr" class="hidden" style="color:var(--bad);font-weight:700;margin:0 0 12px">部屋コードを1文字以上入れてね！</p>
   <button id="startBtn" class="primary" type="button">はじめる！</button>
 
   <section class="how">
@@ -130,10 +133,11 @@
     <ol>
       <li>2台ともこのページを開く</li>
       <li>同じ部屋コードを入れる</li>
-      <li>1台は「撮影用」でカメラを許可して、前に付けて前向きにする</li>
+      <li>1台は「撮影用」でカメラを許可して、前に付けて前向きにする（超広角レンズがあれば自動で選ぶよ！レンズは撮影画面で変えられるよ！）</li>
       <li>もう1台は「周囲確認用」にする</li>
     </ol>
-    <p class="note">送るデータは部屋コードで暗号化されるから、コードを知らない人には読めないよ！カメラは1個だけだから、見えるのは前だけだよ！後ろや横は表示されないよ！
+    <p class="note">送るデータは部屋コードで暗号化されるよ！1文字でも使えるけど、短いコードは当てられやすいから、外で使うときは「作る」の長いコードが安全だよ！
+    カメラは1個だけだから、見えるのは前だけだよ！後ろや横は表示されないよ！
     距離は見えている大きさからの目安だよ！運転中の確認には使わないでね！</p>
   </section>
 </main>
@@ -155,6 +159,14 @@
     </div>
 
     <div class="front-note"><span class="arrow">⬆️</span><span>このスマホを<b>前</b>に付けて、カメラを<b>前向き</b>にしてね！見えるのは前だけだよ！</span></div>
+
+    <div class="lens-field">
+      <label for="lensSelect">レンズ（広角）</label>
+      <select id="lensSelect">
+        <option value="">🌐 自動（超広角を優先するよ！）</option>
+      </select>
+      <p id="lensInfo">カメラを開くと、使えるレンズが出るよ！</p>
+    </div>
 
     <div class="controls">
       <button id="flipBtn" type="button">🔄 カメラ切替</button>
@@ -257,21 +269,22 @@ function decryptJson(text){
 }
 
 /* COCOのラベル → 表示の種類 */
+/* rh=本物の高さ(m)、rw=本物の幅(m)。画角と見えている大きさから距離を出すよ */
 var LABEL_MAP = {
-  person:{type:"person", name:"人", k:1.7},
-  car:{type:"car", name:"車", k:2.2},
-  truck:{type:"truck", name:"トラック", k:2.8},
-  bus:{type:"bus", name:"バス", k:3.0},
-  bicycle:{type:"bike", name:"自転車", k:1.4},
-  motorcycle:{type:"bike", name:"バイク", k:1.5},
-  bench:{type:"wall", name:"障害物", k:1.8},
-  chair:{type:"wall", name:"障害物", k:1.4},
-  "dining table":{type:"wall", name:"障害物", k:1.8},
-  couch:{type:"wall", name:"障害物", k:2.0},
-  "traffic light":{type:"wall", name:"信号", k:2.4},
-  "stop sign":{type:"wall", name:"標識", k:2.0},
-  dog:{type:"person", name:"犬", k:1.0},
-  cat:{type:"person", name:"猫", k:0.7}
+  person:{type:"person", name:"人", rh:1.65, rw:0.45, min:0.38},
+  car:{type:"car", name:"車", rh:1.5, rw:1.8, min:0.38},
+  truck:{type:"truck", name:"トラック", rh:2.8, rw:2.2, min:0.4},
+  bus:{type:"bus", name:"バス", rh:3.0, rw:2.4, min:0.4},
+  bicycle:{type:"bike", name:"自転車", rh:1.1, rw:0.6, min:0.42},
+  motorcycle:{type:"bike", name:"バイク", rh:1.2, rw:0.7, min:0.42},
+  bench:{type:"wall", name:"障害物", rh:0.85, rw:1.8, min:0.5},
+  chair:{type:"wall", name:"障害物", rh:0.9, rw:0.55, min:0.5},
+  "dining table":{type:"wall", name:"障害物", rh:0.75, rw:1.4, min:0.5},
+  couch:{type:"wall", name:"障害物", rh:0.9, rw:2.0, min:0.5},
+  "traffic light":{type:"wall", name:"信号", rh:1.0, rw:0.35, min:0.45},
+  "stop sign":{type:"wall", name:"標識", rh:0.8, rw:0.8, min:0.45},
+  dog:{type:"person", name:"犬", rh:0.55, rw:0.7, min:0.45},
+  cat:{type:"person", name:"猫", rh:0.35, rw:0.45, min:0.5}
 };
 
 function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
@@ -308,15 +321,17 @@ $("copyBtn").onclick = function(){
 };
 /* URLの #room=123456&role=cam でも開けるようにしておく */
 (function(){
-  var m = /room=([A-Za-z0-9-]{16,32})/.exec(location.hash || "");
+  var m = /room=([^&]{1,32})/.exec(location.hash || "");
+  if (m){ try{ m[1] = decodeURIComponent(m[1]); }catch(e){} }
   if (m) $("roomInput").value = m[1];
   if (/role=cam/.test(location.hash || "")) setRole("cam");
   if (!$("roomInput").value) $("diceBtn").onclick();
 })();
 
 $("startBtn").onclick = function(){
-  room = ($("roomInput").value || "").toUpperCase().replace(/[^A-Z0-9]/g,"");
-  if (room.length < 16){
+  /* 1文字でもOK！空白とハイフンだけ取り除いて、英字は大文字にそろえるよ */
+  room = ($("roomInput").value || "").replace(/[\s\-]/g,"").toUpperCase();
+  if (room.length < 1){
     $("roomErr").classList.remove("hidden"); $("roomInput").focus(); return;
   }
   $("roomErr").classList.add("hidden");
@@ -368,7 +383,10 @@ function connectMqtt(){
     if (role !== "view" || !roomKey) return;
     decryptJson(payload.toString()).then(function(data){
       if (topic === topicDet) onDetections(data);
-      if (topic === topicPresence) lastPresenceAt = Date.now();
+      if (topic === topicPresence){
+        lastPresenceAt = Date.now();
+        if (data.fov) viewFov = clamp(data.fov, 50, 130);
+      }
     }).catch(function(){ /* 部屋コードを知らない送信は無視する */ });
   });
 }
@@ -384,11 +402,30 @@ function publish(topic, obj){
    ========================================================= */
 var stream = null, model = null, facing = "environment"; /* カメラは1個だけ、前に付けて前向き固定だよ */
 var detecting = false, demoPub = false, presenceTimer = null, demoTimer = null;
+var selectedDeviceId = "";   /* "" は自動（超広角優先） */
+var currentFov = 72;         /* 今のレンズの横画角（度）の目安。確認側の表示範囲に使うよ */
+var autoWideTried = false;   /* 自動で超広角へ切り替えるのは1回だけ */
+var camTracks = [];         /* 撮影側の追跡（平滑化と誤検出除け） */
 
 $("flipBtn").onclick = function(){
   facing = facing === "environment" ? "user" : "environment";
+  selectedDeviceId = ""; autoWideTried = false;
+  $("lensSelect").value = "";
   openCamera();
 };
+$("lensSelect").onchange = function(){
+  selectedDeviceId = $("lensSelect").value;
+  autoWideTried = !!selectedDeviceId; /* 自分で選んだら自動切替はしないよ。「自動」に戻したらまた超広角を探すよ */
+  openCamera();
+};
+function isUltraWideLabel(label){
+  return /ultra|超広角|0\.5\s*[x×]|広角.*超/i.test(label || "");
+}
+function fovForLabel(label){
+  if (isUltraWideLabel(label)) return 114;
+  if (/front|前面|user|selfie/i.test(label || "")) return 80;
+  return 72;
+}
 $("demoPubBtn").onclick = function(){
   demoPub = !demoPub;
   $("demoPubBtn").textContent = "🧪 デモ送信 " + (demoPub ? "ON" : "OFF");
@@ -397,7 +434,7 @@ $("demoPubBtn").onclick = function(){
 
 function startCameraSide(){
   presenceTimer = setInterval(function(){
-    publish(topicPresence, {role:"cam", dir:"front", t:Date.now()});
+    publish(topicPresence, {role:"cam", dir:"front", fov:currentFov, t:Date.now()});
   }, 3000);
   openCamera();
   loadModel();
@@ -416,16 +453,73 @@ function openCamera(){
     msg.textContent = "このブラウザではカメラが使えないよ！HTTPSのページで開いてね！";
     return;
   }
-  navigator.mediaDevices.getUserMedia({
-    video:{ facingMode:facing, width:{ideal:1280}, height:{ideal:960} }, audio:false
-  }).then(function(s){
+  var video = selectedDeviceId
+    ? { deviceId:{exact:selectedDeviceId}, width:{ideal:1920}, height:{ideal:1440} }
+    : { facingMode:facing, width:{ideal:1920}, height:{ideal:1440} };
+  navigator.mediaDevices.getUserMedia({ video:video, audio:false })
+  .then(function(s){
     stream = s;
     var v = $("video"); v.srcObject = s;
-    return v.play();
+    return v.play().then(function(){ return afterCameraOpen(s); });
   }).then(function(){
     $("camMsg").classList.add("hidden");
   }).catch(function(err){
     msg.textContent = "カメラが開けなかったよ（" + err.name + "）！許可を確認してね！";
+  });
+}
+/* 開いたあと: ズームを一番広くして、レンズ一覧を作って、超広角があれば自動でそっちへ */
+function afterCameraOpen(s){
+  var track = s.getVideoTracks()[0];
+  var settings = track && track.getSettings ? track.getSettings() : {};
+  var zoomNote = "", zoomWide = false;
+  var zoomP = Promise.resolve();
+  try{
+    var caps = track && track.getCapabilities ? track.getCapabilities() : null;
+    if (caps && caps.zoom && typeof caps.zoom.min === "number"){
+      /* ズーム最小＝一番広く映るよ（0.5倍が使える端末は超広角になるよ） */
+      zoomP = track.applyConstraints({advanced:[{zoom:caps.zoom.min}]})
+        .then(function(){
+          zoomNote = "・ズーム " + caps.zoom.min + "倍（一番広いよ！）";
+          if (caps.zoom.min < 0.8) zoomWide = true;
+        }).catch(function(){});
+    }
+  }catch(e){}
+  return zoomP.then(function(){
+    if (!navigator.mediaDevices.enumerateDevices) return;
+    return navigator.mediaDevices.enumerateDevices().then(function(devices){
+      var cams = devices.filter(function(d){ return d.kind === "videoinput"; });
+      var sel = $("lensSelect");
+      var keep = sel.value;
+      sel.innerHTML = '<option value="">🌐 自動（超広角を優先するよ！）</option>';
+      cams.forEach(function(d, i){
+        var opt = document.createElement("option");
+        opt.value = d.deviceId;
+        var label = d.label || ("カメラ " + (i+1));
+        opt.textContent = (isUltraWideLabel(label) ? "🌐 超広角 " : "📷 ") + label;
+        sel.appendChild(opt);
+      });
+      sel.value = keep;
+      var current = cams.filter(function(d){ return d.deviceId === settings.deviceId; })[0];
+      var label = current ? (current.label || "") : "";
+      currentFov = zoomWide ? 114 : fovForLabel(label);
+      if (facing === "user" && !selectedDeviceId) currentFov = 80;
+      $("lensInfo").textContent = "使用中: " + (label || "カメラ") +
+        (settings.width ? "・" + settings.width + "×" + settings.height : "") +
+        "・画角 約" + currentFov + "°" + zoomNote;
+      /* 自動モードで超広角が別にあるなら、そっちに切り替えるよ（1回だけ） */
+      if (!selectedDeviceId && !autoWideTried && facing === "environment"){
+        var ultra = cams.filter(function(d){
+          return isUltraWideLabel(d.label) && d.deviceId !== settings.deviceId;
+        })[0];
+        if (ultra){
+          autoWideTried = true;
+          selectedDeviceId = ultra.deviceId;
+          sel.value = ultra.deviceId;
+          $("lensInfo").textContent = "超広角レンズに切り替えてるよ…";
+          openCamera();
+        }
+      }
+    }).catch(function(){});
   });
 }
 function loadModel(){
@@ -434,12 +528,68 @@ function loadModel(){
       $("camMsg").textContent = "検出ライブラリが読めなかったよ！ネット接続を確認してね！";
     return;
   }
-  cocoSsd.load({base:"lite_mobilenet_v2"}).then(function(m){
+  /* 精度優先で大きいモデルを使うよ。重い端末では軽い方に落とすよ */
+  cocoSsd.load({base:"mobilenet_v2"}).then(function(m){
     model = m;
     if (!detecting){ detecting = true; detectLoop(); }
   }).catch(function(){
+    return cocoSsd.load({base:"lite_mobilenet_v2"}).then(function(m){
+      model = m;
+      if (!detecting){ detecting = true; detectLoop(); }
+    });
+  }).catch(function(){
     $("camMsg").classList.remove("hidden");
     $("camMsg").textContent = "検出モデルの読み込みに失敗したよ！再読み込みしてね！";
+  });
+}
+function iou(a, b){
+  var x1 = Math.max(a.bbox[0], b.bbox[0]), y1 = Math.max(a.bbox[1], b.bbox[1]);
+  var x2 = Math.min(a.bbox[0]+a.bbox[2], b.bbox[0]+b.bbox[2]);
+  var y2 = Math.min(a.bbox[1]+a.bbox[3], b.bbox[1]+b.bbox[3]);
+  if (x2 <= x1 || y2 <= y1) return 0;
+  var inter = (x2-x1)*(y2-y1);
+  return inter / (a.bbox[2]*a.bbox[3] + b.bbox[2]*b.bbox[3] - inter);
+}
+/* 画角から距離を出すよ。高さと幅の両方から出して、高さを重めに混ぜるよ */
+function estimateDist(info, wFrac, hFrac, aspect){
+  var tanH = Math.tan(currentFov * Math.PI/360);
+  var tanV = tanH / Math.max(aspect, 0.5);
+  var byH = info.rh / (2 * Math.max(hFrac, 0.015) * tanV);
+  var byW = info.rw / (2 * Math.max(wFrac, 0.015) * tanH);
+  var dist = Math.exp(Math.log(byH) * 0.75 + Math.log(byW) * 0.25);
+  return Math.round(clamp(dist, 0.8, 20) * 10) / 10;
+}
+/* 同じ物体を追いかけて、位置と距離をなめらかにするよ。
+   1回だけの誤検出は送らないよ（2回続けて見えたら送るよ） */
+function trackDets(dets){
+  var now = Date.now(), out = [];
+  dets.forEach(function(d){
+    var best = null, bestScore = 1e9;
+    camTracks.forEach(function(t){
+      if (t.type !== d.type || t.matched) return;
+      var sc = Math.abs(t.cx - d.cx) * 3 + Math.abs(t.dist - d.dist) / 6;
+      if (sc < bestScore){ bestScore = sc; best = t; }
+    });
+    if (best && bestScore < 0.9){
+      best.cx += (d.cx - best.cx) * 0.55;
+      best.dist += (d.dist - best.dist) * 0.5;
+      best.score = d.score; best.name = d.name;
+      best.hits++; best.seenAt = now; best.matched = true;
+      if (best.hits >= 2 || d.score >= 75) out.push(best);
+    } else {
+      var t = {type:d.type, name:d.name, score:d.score, cx:d.cx, dist:d.dist,
+               hits:1, seenAt:now, matched:true};
+      camTracks.push(t);
+      if (d.score >= 80) out.push(t);
+    }
+  });
+  camTracks = camTracks.filter(function(t){
+    t.matched = false;
+    return now - t.seenAt < 1200;
+  });
+  return out.map(function(t){
+    return {type:t.type, name:t.name, score:t.score,
+            cx:Math.round(t.cx*1000)/1000, dist:Math.round(t.dist*10)/10};
   });
 }
 function detectLoop(){
@@ -448,24 +598,34 @@ function detectLoop(){
   if (!model || !v.videoWidth || v.readyState < 2){
     setTimeout(detectLoop, 300); return;
   }
-  model.detect(v).then(function(preds){
+  model.detect(v, 20, 0.32).then(function(preds){
     if (!detecting) return;
-    var dets = [];
-    preds.forEach(function(p){
+    var aspect = v.videoWidth / v.videoHeight;
+    var kept = [];
+    preds.slice().sort(function(a,b){ return b.score - a.score; }).forEach(function(p){
       var info = LABEL_MAP[p.class];
-      if (!info || p.score < 0.45) return;
+      if (!info || p.score < info.min) return;
+      /* 同じ場所に重なった検出は、一番自信のあるものだけ残すよ */
+      var dup = kept.some(function(q){
+        return LABEL_MAP[q.class].type === info.type && iou(p, q) > 0.45;
+      });
+      if (!dup) kept.push(p);
+    });
+    var raw = kept.map(function(p){
+      var info = LABEL_MAP[p.class];
       var x = p.bbox[0]/v.videoWidth, y = p.bbox[1]/v.videoHeight;
       var w = p.bbox[2]/v.videoWidth, h = p.bbox[3]/v.videoHeight;
-      dets.push({
+      return {
         type:info.type, name:info.name, score:Math.round(p.score*100),
         cx:x + w/2, w:w, h:h,
-        dist: Math.round(clamp(info.k / Math.max(h,0.02), 1.2, 18) * 10) / 10
-      });
+        dist:estimateDist(info, w, h, aspect)
+      };
     });
-    drawOverlay(preds);
+    var dets = trackDets(raw);
+    drawOverlay(kept);
     renderDetList(dets);
-    if (!demoPub) publish(topicDet, {dir:"front", t:Date.now(), dets:dets});
-    setTimeout(detectLoop, 120); /* 約6〜8fpsで送る */
+    if (!demoPub) publish(topicDet, {dir:"front", fov:currentFov, t:Date.now(), dets:dets});
+    setTimeout(detectLoop, 60);
   }).catch(function(){ setTimeout(detectLoop, 600); });
 }
 function drawOverlay(preds){
@@ -480,7 +640,7 @@ function drawOverlay(preds){
   ctx.lineWidth = 3 * devicePixelRatio; ctx.font = "bold " + (15*devicePixelRatio) + "px sans-serif";
   preds.forEach(function(p){
     var info = LABEL_MAP[p.class];
-    if (!info || p.score < 0.45) return;
+    if (!info || p.score < info.min) return;
     var x = ox + p.bbox[0]*scale, y = oy + p.bbox[1]*scale;
     var w = p.bbox[2]*scale, h = p.bbox[3]*scale;
     ctx.strokeStyle = "#4da3ff";
@@ -513,7 +673,7 @@ function startDemoPublish(){
        dist: 4.5 + Math.cos(t*0.5)*1.5}
     ];
     renderDetList(dets);
-    publish(topicDet, {dir:"front", t:Date.now(), dets:dets});
+    publish(topicDet, {dir:"front", fov:currentFov, t:Date.now(), dets:dets});
   }, 200);
 }
 function stopDemoPublish(){ clearInterval(demoTimer); demoTimer = null; }
@@ -523,6 +683,7 @@ function stopDemoPublish(){ clearInterval(demoTimer); demoTimer = null; }
    ========================================================= */
 var objects = [];        /* {type,name,bearing,dist,x,y,seenAt} 画面座標はなめらかに追従 */
 var lastDataAt = 0, lastPresenceAt = 0, viewRaf = null, demoView = false, demoViewTimer = null;
+var viewFov = 72;        /* 撮影側のレンズ画角。広角なら見える範囲も広がるよ */
 
 $("demoBtn").onclick = function(){
   demoView = !demoView;
@@ -531,7 +692,7 @@ $("demoBtn").onclick = function(){
     var t0 = Date.now();
     demoViewTimer = setInterval(function(){
       var t = (Date.now()-t0)/1000;
-      onDetections({dir:"front", dets:[
+      onDetections({dir:"front", fov:104, dets:[
         {type:"car", name:"車", cx:0.72, dist:8 + Math.sin(t*0.5)*3},
         {type:"car", name:"車", cx:0.28, dist:11 + Math.cos(t*0.35)*3},
         {type:"person", name:"人", cx:0.5 + Math.sin(t*0.6)*0.3, dist:4 + Math.sin(t*0.8)*1.2},
@@ -539,15 +700,18 @@ $("demoBtn").onclick = function(){
       ]});
     }, 200);
   } else {
-    clearInterval(demoViewTimer); objects = [];
+    clearInterval(demoViewTimer); objects = []; viewFov = 72;
   }
 };
 
 function onDetections(data){
   lastDataAt = Date.now();
+  if (data.fov) viewFov = clamp(data.fov, 50, 130);
   var fresh = [];
   (data.dets || []).forEach(function(d){
-    var bearing = (clamp(d.cx,0,1) - 0.5) * 70; /* 前向きカメラ1個、画角 約70° */
+    /* 画面の横位置→角度。広角レンズほど端が大きく開くよ（tanで変換） */
+    var bearing = Math.atan((clamp(d.cx,0,1) - 0.5) * 2 *
+      Math.tan(viewFov * Math.PI/360)) * 180/Math.PI;
     fresh.push({type:d.type, name:d.name, bearing:bearing, dist:clamp(d.dist||6,1.2,18)});
   });
   /* 同じ種類で近いものは同じ物体としてなめらかに動かす */
@@ -569,7 +733,7 @@ function onDetections(data){
   objects.forEach(function(o){ o.matched = false; });
 }
 function startViewSide(){
-  objects = []; lastDataAt = 0; lastPresenceAt = 0;
+  objects = []; lastDataAt = 0; lastPresenceAt = 0; viewFov = 72;
   if (!viewRaf) drawTopView();
 }
 function stopViewSide(){
@@ -704,23 +868,25 @@ function drawTopView(){
     ctx.fillText(r + "m", cx + r*s*0.72, cy - r*s*0.72);
   });
 
-  /* カメラ1個で前だけ見える範囲（約70°）の外は暗くするよ */
+  /* カメラ1個で前だけ見える範囲（レンズの画角）の外は暗くするよ */
+  var halfFov = viewFov * Math.PI/360;
   ctx.beginPath();
   ctx.rect(0,0,W,H);
   ctx.moveTo(cx,cy-2.3*s);
-  ctx.arc(cx,cy-2.3*s,Math.max(W,H)*1.2,-Math.PI/2-0.61,-Math.PI/2+0.61);
+  ctx.arc(cx,cy-2.3*s,Math.max(W,H)*1.2,-Math.PI/2-halfFov,-Math.PI/2+halfFov);
   ctx.closePath();
   ctx.fillStyle = "rgba(0,0,0,.42)";
   ctx.fill("evenodd");
   ctx.strokeStyle = "rgba(120,190,255,.5)"; ctx.lineWidth = 2; ctx.setLineDash([7,8]);
-  [-0.61,0.61].forEach(function(a){
+  [-halfFov,halfFov].forEach(function(a){
     ctx.beginPath(); ctx.moveTo(cx,cy-2.3*s);
     ctx.lineTo(cx + Math.sin(a)*17*s, cy-2.3*s - Math.cos(a)*17*s); ctx.stroke();
   });
   ctx.setLineDash([]);
   ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center";
   ctx.fillStyle = "rgba(255,255,255,.55)";
-  ctx.fillText("後ろ・横は見えないよ", cx, Math.min(H-14, cy + 4.4*s));
+  ctx.fillText("前 約" + Math.round(viewFov) + "°だけ見えるよ・後ろと横は見えないよ",
+    cx, Math.min(H-14, cy + 4.4*s));
   ctx.textAlign = "left";
 
   /* 前方のライトの広がり */
@@ -728,7 +894,7 @@ function drawTopView(){
   glow.addColorStop(0,"rgba(255,244,190,.16)"); glow.addColorStop(1,"rgba(255,244,190,0)");
   ctx.fillStyle = glow;
   ctx.beginPath(); ctx.moveTo(cx,cy-2*s);
-  ctx.arc(cx,cy-2*s,11*s,-Math.PI/2-0.62,-Math.PI/2+0.62); ctx.closePath(); ctx.fill();
+  ctx.arc(cx,cy-2*s,11*s,-Math.PI/2-halfFov,-Math.PI/2+halfFov); ctx.closePath(); ctx.fill();
 
   /* 物体（古いものは消す） */
   objects = objects.filter(function(o){ return now - o.seenAt < 3500; });
