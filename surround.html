@@ -63,10 +63,9 @@
     text-align:center;padding:24px;color:var(--sub);line-height:1.8;background:#15171a;font-size:15px}
   .controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
   .controls .wide{grid-column:1/-1}
-  .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
-  .seg button{min-height:52px;border:2px solid var(--line);background:var(--panel)}
-  .seg button.sel{border-color:var(--accent);background:#16222f}
-  .seg-label{font-size:13px;color:var(--sub);font-weight:700;margin:18px 0 2px}
+  .front-note{display:flex;align-items:center;gap:10px;background:#16222f;border:1px solid #294766;
+    border-radius:16px;padding:13px 15px;margin-top:14px;font-size:14px;line-height:1.6}
+  .front-note .arrow{font-size:24px;line-height:1}
   #detList{margin-top:16px;display:flex;flex-direction:column;gap:8px}
   .det{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);
     border-radius:14px;padding:11px 14px;font-size:15px}
@@ -100,17 +99,17 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead">テスラみたいに、周りの車や人が灰色の俯瞰表示で見えるよ！<br>
-  2台のスマホで同じ部屋コードを入れて、1台は撮影用、もう1台は周囲確認用にしてね！</p>
+  <p class="lead">テスラみたいに、前の車や人が灰色の俯瞰表示で見えるよ！<br>
+  カメラは1個だけ、前に付けるよ！2台のスマホで同じ部屋コードを入れて、1台は撮影用、もう1台は周囲確認用にしてね！</p>
 
   <div class="role-grid">
     <button class="role" id="roleCam" type="button">
       <span class="icon">📷</span><b>撮影用</b>
-      <span>カメラで周りを見て<br>見つけたものを送るよ</span>
+      <span>前に付けたカメラ1個で<br>前を見て送るよ</span>
     </button>
     <button class="role sel" id="roleView" type="button">
       <span class="icon">🛰️</span><b>周囲確認用</b>
-      <span>灰色の俯瞰表示で<br>周りを確認するよ</span>
+      <span>灰色の俯瞰表示で<br>前を確認するよ</span>
     </button>
   </div>
 
@@ -131,10 +130,10 @@
     <ol>
       <li>2台ともこのページを開く</li>
       <li>同じ部屋コードを入れる</li>
-      <li>1台は「撮影用」でカメラを許可する</li>
+      <li>1台は「撮影用」でカメラを許可して、前に付けて前向きにする</li>
       <li>もう1台は「周囲確認用」にする</li>
     </ol>
-    <p class="note">送るデータは部屋コードで暗号化されるから、コードを知らない人には読めないよ！撮影側は前・後・左・右の向きも選べるから、カメラを増やせば四方も見られるよ！
+    <p class="note">送るデータは部屋コードで暗号化されるから、コードを知らない人には読めないよ！カメラは1個だけだから、見えるのは前だけだよ！後ろや横は表示されないよ！
     距離は見えている大きさからの目安だよ！運転中の確認には使わないでね！</p>
   </section>
 </main>
@@ -144,6 +143,7 @@
   <div class="topbar">
     <span class="pill"><span class="dot" id="camDot"></span><span id="camStatus">接続中…</span></span>
     <span class="pill" id="camRoom"></span>
+    <span class="pill">⬆️ 前向きカメラ1個</span>
     <span class="spacer"></span>
     <button id="camBack" type="button">← 戻る</button>
   </div>
@@ -154,13 +154,7 @@
       <div class="msg" id="camMsg">カメラの準備をしているよ…</div>
     </div>
 
-    <p class="seg-label">このカメラはどっち向き？</p>
-    <div class="seg" id="dirSeg">
-      <button type="button" data-dir="front" class="sel">⬆️ 前</button>
-      <button type="button" data-dir="back">⬇️ 後</button>
-      <button type="button" data-dir="left">⬅️ 左</button>
-      <button type="button" data-dir="right">➡️ 右</button>
-    </div>
+    <div class="front-note"><span class="arrow">⬆️</span><span>このスマホを<b>前</b>に付けて、カメラを<b>前向き</b>にしてね！見えるのは前だけだよ！</span></div>
 
     <div class="controls">
       <button id="flipBtn" type="button">🔄 カメラ切替</button>
@@ -192,6 +186,7 @@
       <span><i class="person"></i>人</span>
       <span><i class="wall"></i>壁・障害物</span>
       <span>円は 5m ごとだよ</span>
+      <span>⬆️ 前だけ見えるよ</span>
     </div>
   </div>
 </section>
@@ -204,7 +199,7 @@
 /* =========================================================
    周囲確認ビュー（単一HTML）
    2台連携は公開MQTTブローカー＋部屋コード。サーバー不要！
-   撮影側: カメラ → COCO-SSDで検出 → MQTTへ送信
+   撮影側: 前に付けたカメラ1個 → COCO-SSDで検出 → MQTTへ送信
    確認側: MQTT受信 → 灰色の俯瞰表示（テスラ風）
    ========================================================= */
 var BROKER = "wss://broker.emqx.io:8084/mqtt";
@@ -278,7 +273,6 @@ var LABEL_MAP = {
   dog:{type:"person", name:"犬", k:1.0},
   cat:{type:"person", name:"猫", k:0.7}
 };
-var DIR_BASE = {front:0, right:90, back:180, left:270}; // 前を0°、時計回り
 
 function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
 
@@ -388,15 +382,9 @@ function publish(topic, obj){
 /* =========================================================
    撮影側
    ========================================================= */
-var stream = null, model = null, camDir = "front", facing = "environment";
+var stream = null, model = null, facing = "environment"; /* カメラは1個だけ、前に付けて前向き固定だよ */
 var detecting = false, demoPub = false, presenceTimer = null, demoTimer = null;
 
-document.querySelectorAll("#dirSeg button").forEach(function(btn){
-  btn.onclick = function(){
-    camDir = btn.dataset.dir;
-    document.querySelectorAll("#dirSeg button").forEach(function(b){ b.classList.toggle("sel", b === btn); });
-  };
-});
 $("flipBtn").onclick = function(){
   facing = facing === "environment" ? "user" : "environment";
   openCamera();
@@ -409,7 +397,7 @@ $("demoPubBtn").onclick = function(){
 
 function startCameraSide(){
   presenceTimer = setInterval(function(){
-    publish(topicPresence, {role:"cam", dir:camDir, t:Date.now()});
+    publish(topicPresence, {role:"cam", dir:"front", t:Date.now()});
   }, 3000);
   openCamera();
   loadModel();
@@ -476,7 +464,7 @@ function detectLoop(){
     });
     drawOverlay(preds);
     renderDetList(dets);
-    if (!demoPub) publish(topicDet, {dir:camDir, t:Date.now(), dets:dets});
+    if (!demoPub) publish(topicDet, {dir:"front", t:Date.now(), dets:dets});
     setTimeout(detectLoop, 120); /* 約6〜8fpsで送る */
   }).catch(function(){ setTimeout(detectLoop, 600); });
 }
@@ -525,7 +513,7 @@ function startDemoPublish(){
        dist: 4.5 + Math.cos(t*0.5)*1.5}
     ];
     renderDetList(dets);
-    publish(topicDet, {dir:camDir, t:Date.now(), dets:dets});
+    publish(topicDet, {dir:"front", t:Date.now(), dets:dets});
   }, 200);
 }
 function stopDemoPublish(){ clearInterval(demoTimer); demoTimer = null; }
@@ -549,9 +537,6 @@ $("demoBtn").onclick = function(){
         {type:"person", name:"人", cx:0.5 + Math.sin(t*0.6)*0.3, dist:4 + Math.sin(t*0.8)*1.2},
         {type:"wall", name:"障害物", cx:0.5, dist:13}
       ]});
-      onDetections({dir:"back", dets:[
-        {type:"car", name:"車", cx:0.45, dist:6 + Math.cos(t*0.45)*2}
-      ]});
     }, 200);
   } else {
     clearInterval(demoViewTimer); objects = [];
@@ -560,10 +545,9 @@ $("demoBtn").onclick = function(){
 
 function onDetections(data){
   lastDataAt = Date.now();
-  var base = DIR_BASE[data.dir] != null ? DIR_BASE[data.dir] : 0;
   var fresh = [];
   (data.dets || []).forEach(function(d){
-    var bearing = base + (d.cx - 0.5) * 70;      /* 画角 約70° */
+    var bearing = (clamp(d.cx,0,1) - 0.5) * 70; /* 前向きカメラ1個、画角 約70° */
     fresh.push({type:d.type, name:d.name, bearing:bearing, dist:clamp(d.dist||6,1.2,18)});
   });
   /* 同じ種類で近いものは同じ物体としてなめらかに動かす */
@@ -693,7 +677,7 @@ function drawTopView(){
 
   /* 地面（灰色） */
   ctx.fillStyle = "#26282c"; ctx.fillRect(0,0,W,H);
-  var cx = W/2, cy = H/2;
+  var cx = W/2, cy = H*0.62; /* 前だけ見るから、車は下寄りで前を広く表示するよ */
   var range = 16;                                   /* 表示範囲 約16m */
   var s = Math.min(W,H) / 2 / range * 1.55;         /* 1mあたりのpx */
   s = Math.max(s, Math.min(W,H)/34);
@@ -719,6 +703,25 @@ function drawTopView(){
     ctx.fillStyle = "rgba(255,255,255,.45)";
     ctx.fillText(r + "m", cx + r*s*0.72, cy - r*s*0.72);
   });
+
+  /* カメラ1個で前だけ見える範囲（約70°）の外は暗くするよ */
+  ctx.beginPath();
+  ctx.rect(0,0,W,H);
+  ctx.moveTo(cx,cy-2.3*s);
+  ctx.arc(cx,cy-2.3*s,Math.max(W,H)*1.2,-Math.PI/2-0.61,-Math.PI/2+0.61);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(0,0,0,.42)";
+  ctx.fill("evenodd");
+  ctx.strokeStyle = "rgba(120,190,255,.5)"; ctx.lineWidth = 2; ctx.setLineDash([7,8]);
+  [-0.61,0.61].forEach(function(a){
+    ctx.beginPath(); ctx.moveTo(cx,cy-2.3*s);
+    ctx.lineTo(cx + Math.sin(a)*17*s, cy-2.3*s - Math.cos(a)*17*s); ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center";
+  ctx.fillStyle = "rgba(255,255,255,.55)";
+  ctx.fillText("後ろ・横は見えないよ", cx, Math.min(H-14, cy + 4.4*s));
+  ctx.textAlign = "left";
 
   /* 前方のライトの広がり */
   var glow = ctx.createRadialGradient(cx,cy-2*s,10,cx,cy-2*s,11*s);
