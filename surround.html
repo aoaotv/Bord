@@ -94,6 +94,9 @@
   #camModeCtl button{min-height:46px;border:2px solid var(--line);padding:10px 4px;
     font-size:15px;white-space:nowrap}
   #camModeCtl button.sel{border-color:var(--accent);background:#16222f;color:var(--text)}
+  #obstacleBtn{width:100%;min-height:48px;margin-bottom:12px;border:2px solid var(--line);
+    font-size:16px;font-weight:800}
+  #obstacleBtn.sel{border-color:#ff8a3d;background:#2b1c10;color:#ffb37a}
   #camStages{display:grid;gap:12px;position:relative}
   /* 俯瞰だけの時も映像は裏で動かし続けるよ（検出が止まらないように） */
   .stage.offstage{position:absolute!important;width:2px;height:2px;min-height:0;
@@ -171,6 +174,7 @@
       <button id="camModeTop" type="button" class="sel">🛰️ 俯瞰</button>
       <button id="camModeBoth" type="button">📷＋🛰️ 両方</button>
     </div>
+    <button id="obstacleBtn" type="button" aria-pressed="false">🧱 物体検知モード OFF</button>
     <div id="camStages">
     <div class="stage offstage" id="camVideoStage">
       <video id="video" playsinline muted autoplay></video>
@@ -228,7 +232,7 @@
       <div id="waitMsg">撮影側のスマホを待ってるよ…</div>
       <div id="alertMsg" class="hidden">⚠️ 近くに何かあるよ！</div>
     </div>
-    <div class="hintbar">丸が前にあるものだよ／ピンチで拡大・縮小</div>
+    <div class="hintbar">丸が車や人、四角が障害物だよ／ピンチで拡大・縮小</div>
   </div>
 </section>
 
@@ -345,9 +349,33 @@ var LABEL_MAP = {
   motorcycle:{type:"bike", name:"バイク", rh:1.25, r:0.78, min:0.42, need:2},
   dog:{type:"person", name:"犬", rh:0.55, r:0.40, min:0.45, need:2}
 };
+/* 物体検知モード用: 車や人以外の物も障害物として四角で出すよ */
+var OBSTACLE_MAP = {
+  bench:{type:"obstacle", shape:"square", name:"ベンチ", rh:0.9, r:0.9, min:0.42, need:2},
+  chair:{type:"obstacle", shape:"square", name:"イス", rh:0.9, r:0.45, min:0.42, need:2},
+  couch:{type:"obstacle", shape:"square", name:"ソファ", rh:0.9, r:0.95, min:0.42, need:2},
+  "dining table":{type:"obstacle", shape:"square", name:"テーブル", rh:0.75, r:0.8, min:0.42, need:2},
+  "potted plant":{type:"obstacle", shape:"square", name:"植木", rh:0.8, r:0.45, min:0.42, need:2},
+  suitcase:{type:"obstacle", shape:"square", name:"荷物", rh:0.7, r:0.42, min:0.42, need:2},
+  backpack:{type:"obstacle", shape:"square", name:"リュック", rh:0.55, r:0.36, min:0.42, need:2},
+  handbag:{type:"obstacle", shape:"square", name:"かばん", rh:0.4, r:0.32, min:0.45, need:2},
+  umbrella:{type:"obstacle", shape:"square", name:"傘", rh:1.0, r:0.6, min:0.45, need:2},
+  "fire hydrant":{type:"obstacle", shape:"square", name:"消火栓", rh:0.7, r:0.35, min:0.42, need:2},
+  "stop sign":{type:"obstacle", shape:"square", name:"標識", rh:1.2, r:0.45, min:0.45, need:2},
+  "traffic light":{type:"obstacle", shape:"square", name:"信号", rh:1.0, r:0.4, min:0.48, need:2},
+  "sports ball":{type:"obstacle", shape:"square", name:"ボール", rh:0.25, r:0.3, min:0.45, need:2},
+  skateboard:{type:"obstacle", shape:"square", name:"ボード", rh:0.25, r:0.45, min:0.45, need:2},
+  cat:{type:"obstacle", shape:"square", name:"猫", rh:0.35, r:0.35, min:0.45, need:2},
+  tv:{type:"obstacle", shape:"square", name:"テレビ", rh:0.8, r:0.7, min:0.48, need:2}
+};
+var obstacleMode = false;
+try{ obstacleMode = localStorage.getItem("surroundObstacleMode") === "1"; }catch(e){}
+function infoOf(p){ return LABEL_MAP[p.class] || (obstacleMode ? OBSTACLE_MAP[p.class] : null); }
 var NAME_INFO = {};
 Object.keys(LABEL_MAP).forEach(function(k){ NAME_INFO[LABEL_MAP[k].name] = LABEL_MAP[k]; });
-var COLORS = {person:"#37d67a", car:"#4da3ff", truck:"#b388ff", bus:"#ffb020", bike:"#ff7ab6"};
+Object.keys(OBSTACLE_MAP).forEach(function(k){ NAME_INFO[OBSTACLE_MAP[k].name] = OBSTACLE_MAP[k]; });
+NAME_INFO["障害物"] = {type:"obstacle", shape:"square", name:"障害物", rh:1.0, r:0.6, min:0.4, need:2};
+var COLORS = {person:"#37d67a", car:"#4da3ff", truck:"#b388ff", bus:"#ffb020", bike:"#ff7ab6", obstacle:"#ff8a3d"};
 function numOr(v, fallback){
   var n = Number(v);
   return isFinite(n) ? n : fallback;
@@ -1044,6 +1072,9 @@ function plausible(p, info, iw, ih){
   } else if (info.type === "bike"){
     if (asp < 0.5 || asp > 2.6) return false;
     if (h > 0.82) return false;
+  } else if (info.type === "obstacle"){
+    if (asp < 0.12 || asp > 4.5) return false;
+    if (h > 0.9 || area > 0.45) return false;
   }
   return true;
 }
@@ -1077,7 +1108,7 @@ function trackDets(dets){
       t.score = t.score * 0.6 + d.score * 0.4;
       t.hits++; t.seenAt = now; t.matched = true;
     } else {
-      t = {group:d.group, type:d.type, name:d.name, votes:{},
+      t = {group:d.group, type:d.type, name:d.name, shape:d.shape || "circle", votes:{},
            cx:d.cx, cy:d.cy, bboxF:d.bboxF, dist:d.dist, r:d.r,
            score:d.score, hits:1, need:d.need, seenAt:now, matched:true};
       camTracks.push(t);
@@ -1092,7 +1123,8 @@ function trackDets(dets){
       topName = t.name;
     t.name = topName;
     var info = NAME_INFO[topName];
-    if (info){ t.type = info.type; t.r += (info.r - t.r) * 0.4; t.need = info.need; }
+    if (info){ t.type = info.type; t.shape = info.shape || "circle";
+               t.r += (info.r - t.r) * 0.4; t.need = info.need; }
     if (t.hits >= t.need || (t.hits >= 2 && t.score >= 72)) out.push(t);
   });
   camTracks = camTracks.filter(function(t){
@@ -1100,13 +1132,90 @@ function trackDets(dets){
     return now - t.seenAt < 800;
   });
   return out.map(function(t){
-    return {type:t.type, name:t.name, score:Math.round(t.score),
+    return {type:t.type, name:t.name, shape:t.shape || "circle",
+            score:Math.round(t.score),
             bearing:Math.round(bearingOf(t.cx, currentFov) * 10) / 10,
             dist:Math.round(t.dist * 10) / 10,
             r:Math.round(t.r * 100) / 100};
   });
 }
 
+
+/* 物体検知モードの「名前の分からない障害物」だよ。
+   小さい画像の輪郭が集まってる場所を固まりにして、四角で出すよ。
+   車や人として見つけた場所は除くよ */
+var obsCanvas = document.createElement("canvas");
+var lastObsAt = 0, lastObsBlobs = [];
+function detectObstacleBlobs(src, iw, ih, known){
+  var pw = 128, ph = Math.max(64, Math.round(128 * ih / iw));
+  obsCanvas.width = pw; obsCanvas.height = ph;
+  var ctx = obsCanvas.getContext("2d", {willReadFrequently:true});
+  ctx.drawImage(src, 0, 0, pw, ph);
+  var data;
+  try{ data = ctx.getImageData(0, 0, pw, ph).data; }catch(e){ return []; }
+  var gray = new Float32Array(pw * ph);
+  for (var i = 0; i < pw * ph; i++)
+    gray[i] = data[i*4] * 0.3 + data[i*4+1] * 0.59 + data[i*4+2] * 0.11;
+  var cols = 16, rows = 12, cw = pw / cols, ch = ph / rows;
+  var cell = [];
+  for (var gy = 0; gy < rows; gy++){
+    cell.push([]);
+    for (var gx = 0; gx < cols; gx++){
+      var sum = 0, cnt = 0;
+      var x0 = Math.floor(gx * cw), x1 = Math.floor((gx + 1) * cw);
+      var y0 = Math.floor(gy * ch), y1 = Math.floor((gy + 1) * ch);
+      for (var y = y0; y < y1 - 1; y += 2)
+        for (var x = x0; x < x1 - 1; x += 2){
+          var o = y * pw + x;
+          sum += Math.abs(gray[o+1] - gray[o]) + Math.abs(gray[o+pw] - gray[o]);
+          cnt++;
+        }
+      cell[gy].push(cnt ? sum / cnt : 0);
+    }
+  }
+  var vals = [];
+  cell.forEach(function(r){ r.forEach(function(v){ vals.push(v); }); });
+  vals.sort(function(a,b){ return a - b; });
+  var med = vals[Math.floor(vals.length / 2)] || 0;
+  var thr = Math.max(14, med * 2.1);
+  var seen = {}, blobs = [];
+  function key(x,y){ return x + ":" + y; }
+  for (var sy = 4; sy < rows; sy++) for (var sx = 0; sx < cols; sx++){
+    if (cell[sy][sx] < thr || seen[key(sx,sy)]) continue;
+    var stack = [[sx,sy]], pts = [];
+    seen[key(sx,sy)] = 1;
+    while (stack.length){
+      var cur = stack.pop(); pts.push(cur);
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d){
+        var nx = cur[0] + d[0], ny = cur[1] + d[1];
+        if (nx < 0 || ny < 4 || nx >= cols || ny >= rows) return;
+        if (seen[key(nx,ny)] || cell[ny][nx] < thr) return;
+        seen[key(nx,ny)] = 1; stack.push([nx,ny]);
+      });
+    }
+    if (pts.length < 2 || pts.length > 42) continue;
+    var minX = 99, maxX = -1, minY = 99, maxY = -1, score = 0;
+    pts.forEach(function(pt){
+      minX = Math.min(minX, pt[0]); maxX = Math.max(maxX, pt[0]);
+      minY = Math.min(minY, pt[1]); maxY = Math.max(maxY, pt[1]);
+      score += cell[pt[1]][pt[0]];
+    });
+    var fx = minX / cols, fy = minY / rows;
+    var fw = (maxX - minX + 1) / cols, fh = (maxY - minY + 1) / rows;
+    if (fw < 0.05 || fw > 0.62 || fh < 0.07 || fh > 0.62) continue;
+    if (fy + fh < 0.5) continue;
+    var insideKnown = known.some(function(q){
+      var qx = q.bbox[0]/iw, qy = q.bbox[1]/ih;
+      var qw = q.bbox[2]/iw, qh = q.bbox[3]/ih;
+      var cx = fx + fw/2, cy = fy + fh/2;
+      return cx > qx && cx < qx + qw && cy > qy && cy < qy + qh;
+    });
+    if (insideKnown) continue;
+    blobs.push({x:fx, y:fy, w:fw, h:fh, score:score / pts.length});
+  }
+  blobs.sort(function(a,b){ return b.w*b.h*b.score - a.w*a.h*a.score; });
+  return blobs.slice(0, 6);
+}
 function detectLoop(gen){
   if (!detecting || gen !== detectGen) return;
   var v = $("video");
@@ -1118,7 +1227,7 @@ function detectLoop(gen){
   var ictx = inputCanvas.getContext("2d");
   ictx.drawImage(v, 0, 0, iw, ih);
   var t0 = performance.now();
-  model.detect(inputCanvas, 16, 0.32).then(function(preds){
+  model.detect(inputCanvas, 24, obstacleMode ? 0.28 : 0.32).then(function(preds){
     if (!detecting || gen !== detectGen) return;
     var ms = performance.now() - t0;
     inferEma = inferEma ? inferEma * 0.8 + ms * 0.2 : ms;
@@ -1133,18 +1242,18 @@ function detectLoop(gen){
     var aspect = iw / ih;
     var kept = [];
     preds.slice().sort(function(a,b){ return b.score - a.score; }).forEach(function(p){
-      var info = LABEL_MAP[p.class];
+      var info = infoOf(p);
       if (!info || p.score < info.min) return;
       if (!plausible(p, info, iw, ih)) return;
       var dup = kept.some(function(q){
-        var sameGroup = groupOf2(LABEL_MAP[q.class].type) === groupOf2(info.type);
+        var sameGroup = groupOf2(infoOf(q).type) === groupOf2(info.type);
         return iou(p, q) > (sameGroup ? 0.4 : 0.62);
       });
       if (!dup) kept.push(p);
     });
     /* 他のものをいくつも飲み込む大きな車両枠は、建物の誤認として捨てるよ */
     kept = kept.filter(function(p){
-      var info = LABEL_MAP[p.class];
+      var info = infoOf(p);
       if (groupOf2(info.type) !== "vehicle") return true;
       var area = (p.bbox[2]/iw) * (p.bbox[3]/ih);
       if (area < 0.28) return true;
@@ -1157,16 +1266,33 @@ function detectLoop(gen){
       return inside < 2;
     });
     var raw = kept.map(function(p){
-      var info = LABEL_MAP[p.class];
+      var info = infoOf(p);
       var x = p.bbox[0]/iw, y = p.bbox[1]/ih;
       var w = p.bbox[2]/iw, h = p.bbox[3]/ih;
       return {
         type:info.type, group:groupOf2(info.type), name:info.name,
+        shape:info.shape || "circle",
         score:Math.round(p.score*100), need:info.need, r:info.r,
         cx:x + w/2, cy:y + h/2, bboxF:[x, y, w, h],
         dist:estimateDist(info, x, y, w, h, aspect)
       };
     });
+    if (obstacleMode){
+      if (now - lastObsAt > 180){
+        lastObsAt = now;
+        lastObsBlobs = detectObstacleBlobs(inputCanvas, iw, ih, kept);
+      }
+      lastObsBlobs.forEach(function(b){
+        var g = groundDist(b.y + b.h, aspect);
+        var dist = g ? clamp(g, 0.9, 18)
+                     : estimateDist(NAME_INFO["障害物"], b.x, b.y, b.w, b.h, aspect);
+        raw.push({type:"obstacle", group:"obstacle", name:"障害物",
+                  shape:"square", score:55, need:2,
+                  r:clamp(dist * b.w * Math.tan(currentFov*Math.PI/360), 0.32, 1.25),
+                  cx:b.x + b.w/2, cy:b.y + b.h/2,
+                  bboxF:[b.x, b.y, b.w, b.h], dist:dist});
+      });
+    }
     var dets = trackDets(raw);
     lastSentDetCount = dets.length;
     drawOverlay(kept, iw, ih);
@@ -1196,12 +1322,18 @@ function drawOverlay(preds, iw, ih){
   var ox = (c.width - iw*scale)/2, oy = (c.height - ih*scale)/2;
   ctx.lineWidth = 3.5 * dpr;
   preds.forEach(function(p){
-    var info = LABEL_MAP[p.class];
-    var cx = ox + (p.bbox[0] + p.bbox[2]/2) * scale;
-    var cy = oy + (p.bbox[1] + p.bbox[3]/2) * scale;
-    var r = Math.max(p.bbox[2], p.bbox[3]) / 2 * scale;
+    var info = infoOf(p);
+    if (!info) return;
     ctx.strokeStyle = COLORS[info.type] || "#fff";
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
+    if (info.shape === "square"){
+      ctx.strokeRect(ox + p.bbox[0]*scale, oy + p.bbox[1]*scale,
+                     p.bbox[2]*scale, p.bbox[3]*scale);
+    } else {
+      var cx = ox + (p.bbox[0] + p.bbox[2]/2) * scale;
+      var cy = oy + (p.bbox[1] + p.bbox[3]/2) * scale;
+      var r = Math.max(p.bbox[2], p.bbox[3]) / 2 * scale;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
+    }
   });
 }
 /* カメラなしでも確認側を試せるデモ送信 */
@@ -1215,7 +1347,9 @@ function startDemoPublish(){
       {type:"person", name:"人", score:88, bearing:Math.cos(t*0.3)*18,
        dist:5 + Math.cos(t*0.5)*0.8, r:0.42},
       {type:"bike", name:"自転車", score:81, bearing:26,
-       dist:5.5 + Math.sin(t*0.9)*0.6, r:0.72}
+       dist:5.5 + Math.sin(t*0.9)*0.6, r:0.72},
+      {type:"obstacle", name:"障害物", shape:"square", score:70, bearing:-28,
+       dist:4.2, r:0.6}
     ];
     updateObjects(camObjects, dets);
     publish(topicDet, {dir:"front", fov:currentFov, t:Date.now(),
@@ -1300,6 +1434,20 @@ function setCamMode(mode){
 $("camModeVideo").onclick = function(){ setCamMode("video"); };
 $("camModeTop").onclick = function(){ setCamMode("top"); };
 $("camModeBoth").onclick = function(){ setCamMode("both"); };
+function setObstacleMode(on){
+  obstacleMode = !!on;
+  try{ localStorage.setItem("surroundObstacleMode", obstacleMode ? "1" : "0"); }catch(e){}
+  $("obstacleBtn").textContent = "🧱 物体検知モード " + (obstacleMode ? "ON" : "OFF");
+  $("obstacleBtn").classList.toggle("sel", obstacleMode);
+  $("obstacleBtn").setAttribute("aria-pressed", obstacleMode ? "true" : "false");
+  if (!obstacleMode){
+    lastObsBlobs = [];
+    camTracks = camTracks.filter(function(t){ return t.group !== "obstacle"; });
+    camObjects = camObjects.filter(function(o){ return o.type !== "obstacle"; });
+  }
+}
+$("obstacleBtn").onclick = function(){ setObstacleMode(!obstacleMode); };
+setObstacleMode(obstacleMode);
 $("demoBtn").onclick = function(){
   demoView = !demoView;
   $("demoBtn").textContent = demoView ? "🧪 デモ停止" : "🧪 デモ";
@@ -1315,7 +1463,9 @@ $("demoBtn").onclick = function(){
         {type:"person", name:"人", score:87, bearing:Math.sin(t*0.6)*15,
          dist:5.0 + Math.sin(t*0.8)*0.7, r:0.42},
         {type:"bike", name:"自転車", score:82, bearing:30,
-         dist:6.5 + Math.sin(t*0.7)*0.6, r:0.72}
+         dist:6.5 + Math.sin(t*0.7)*0.6, r:0.72},
+        {type:"obstacle", name:"障害物", shape:"square", score:70, bearing:-30,
+         dist:4.2, r:0.6}
       ]});
     }, 180);
   } else {
@@ -1333,7 +1483,7 @@ function updateObjects(arr, dets){
   var fresh = dets.slice(0, 24).map(function(d){
     d = d || {};
     var type = COLORS[d.type] ? d.type : "car";
-    return {type:type,
+    return {type:type, shape:d.shape === "square" ? "square" : "circle",
             name:String(d.name || "もの").slice(0, 6),
             bearing:clamp(numOr(d.bearing, 0), -80, 80),
             dist:clamp(numOr(d.dist, 6), 0.9, 25),
@@ -1349,10 +1499,10 @@ function updateObjects(arr, dets){
     });
     if (best && bestScore < 45){
       best.targetBearing = f.bearing; best.targetDist = f.dist;
-      best.name = f.name; best.r = f.r;
+      best.name = f.name; best.r = f.r; best.shape = f.shape;
       best.seenAt = now; best.matched = true;
     } else {
-      arr.push({type:f.type, name:f.name, r:f.r,
+      arr.push({type:f.type, name:f.name, shape:f.shape, r:f.r,
         bearing:f.bearing, dist:f.dist,
         targetBearing:f.bearing, targetDist:f.dist,
         seenAt:now, matched:true, born:now});
@@ -1414,17 +1564,21 @@ function drawObject(ctx, o, x, y, s, now){
   var pop = 0.85 + 0.15 * clamp((now - (o.born || now)) / 220, 0, 1);
   var r = clamp((o.r || 0.8) * s, 25, 56) * pop;
   ctx.save(); ctx.globalAlpha = alpha;
+  var square = o.shape === "square";
   ctx.fillStyle = "rgba(0,0,0,.35)";
-  ctx.beginPath(); ctx.arc(x + 2, y + 3, r, 0, 7); ctx.fill();
-  /* 近いものは外側の輪で分かるよ */
+  if (square){ roundRect(ctx, x-r+2, y-r+3, r*2, r*2, 10); ctx.fill(); }
+  else { ctx.beginPath(); ctx.arc(x + 2, y + 3, r, 0, 7); ctx.fill(); }
+  /* 近いものは外側の輪・四角で分かるよ */
   if (o.dist < 4){
     ctx.strokeStyle = o.dist < 2.5 ? "#ff5252" : "#ffb020";
     ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.arc(x, y, r + 6, 0, 7); ctx.stroke();
+    if (square){ roundRect(ctx, x-r-6, y-r-6, (r+6)*2, (r+6)*2, 12); ctx.stroke(); }
+    else { ctx.beginPath(); ctx.arc(x, y, r + 6, 0, 7); ctx.stroke(); }
   }
   ctx.fillStyle = COLORS[o.type] || "#c9ccd2";
   ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
+  if (square){ roundRect(ctx, x-r, y-r, r*2, r*2, 10); ctx.fill(); ctx.stroke(); }
+  else { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke(); }
   /* 名前を丸の中に、読める大きさで入れるよ */
   var fs = r * 0.78;
   ctx.font = "bold " + fs + "px sans-serif";
