@@ -1220,14 +1220,40 @@ function drawOverlay(preds, iw, ih){
   ctx.clearRect(0,0,c.width,c.height);
   var scale = Math.max(c.width/iw, c.height/ih);
   var ox = (c.width - iw*scale)/2, oy = (c.height - ih*scale)/2;
-  ctx.lineWidth = 3.5 * dpr;
   preds.forEach(function(p){
     var info = LABEL_MAP[p.class];
-    var cx = ox + (p.bbox[0] + p.bbox[2]/2) * scale;
-    var cy = oy + (p.bbox[1] + p.bbox[3]/2) * scale;
-    var r = Math.max(p.bbox[2], p.bbox[3]) / 2 * scale;
-    ctx.strokeStyle = COLORS[info.type] || "#fff";
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
+    var x = ox + p.bbox[0] * scale, y = oy + p.bbox[1] * scale;
+    var w = p.bbox[2] * scale, h = p.bbox[3] * scale;
+    var color = COLORS[info.type] || "#fff";
+    /* 検出した場所を長方形の枠で表示するよ */
+    ctx.strokeStyle = color; ctx.lineWidth = 3 * dpr;
+    ctx.strokeRect(x, y, w, h);
+    ctx.lineWidth = 5 * dpr; ctx.lineCap = "round";
+    var c = Math.min(24 * dpr, w * 0.25, h * 0.25);
+    [[x,y,1,1],[x+w,y,-1,1],[x,y+h,1,-1],[x+w,y+h,-1,-1]].forEach(function(k){
+      ctx.beginPath();
+      ctx.moveTo(k[0] + k[2]*c, k[1]); ctx.lineTo(k[0], k[1]);
+      ctx.lineTo(k[0], k[1] + k[3]*c); ctx.stroke();
+    });
+    /* 足元の点 */
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath(); ctx.arc(x + w/2, y + h, 4.5 * dpr, 0, 7); ctx.fill();
+    ctx.strokeStyle = color; ctx.lineWidth = 2 * dpr; ctx.stroke();
+    /* 名前・％・距離のラベル */
+    var dist = estimateDist(info, p.bbox[0]/iw, p.bbox[1]/ih,
+                            p.bbox[2]/iw, p.bbox[3]/ih, iw/ih);
+    var label = info.name + " " + Math.round(p.score*100) + "%・" +
+                dist.toFixed(1) + "m";
+    ctx.font = "bold " + Math.round(13*dpr) + "px sans-serif";
+    var tw = ctx.measureText(label).width;
+    var ly = Math.max(4*dpr, y - 26*dpr);
+    ctx.fillStyle = "rgba(10,14,20,.82)";
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, ly, tw + 14*dpr, 22*dpr, 7*dpr);
+    else ctx.rect(x, ly, tw + 14*dpr, 22*dpr);
+    ctx.fill();
+    ctx.fillStyle = "#eef0f3"; ctx.textBaseline = "middle";
+    ctx.fillText(label, x + 7*dpr, ly + 11*dpr);
   });
 }
 /* カメラなしでも確認側を試せるデモ送信 */

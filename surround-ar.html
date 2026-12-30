@@ -56,6 +56,7 @@
     <span class="pill" id="trackPill">SLAM: -</span>
     <span class="pill" id="posePill">位置: -</span>
     <span class="pill" id="fpsPill">検出: -</span>
+    <span class="pill" id="wallPill">壁: -</span>
   </div>
   <div id="panel">
     <canvas id="minimap" width="256" height="256"></canvas>
@@ -65,6 +66,7 @@
         <button id="recenterBtn" type="button">🧭 中心リセット</button>
         <button id="captureBtn" type="button">📸 写真を保存</button>
         <button id="calBtn" type="button">📏 実測と比べる</button>
+        <button id="wallBtn" type="button">🧱 壁表示 ON</button>
       </div>
       <div id="calRow">
         <input id="calInput" type="number" inputmode="decimal" step="0.1" min="0" placeholder="実測 m">
@@ -117,6 +119,7 @@ var inputCanvas = document.createElement("canvas");
 var pixelFrame = null;           /* CameraPixelArrayの最新フレーム */
 var glCaptureOk = null;          /* GLキャンバスから画像が取れるか */
 var frameCount = 0;
+var wallOn = true, wallSegs = [], lastWallAt = 0;
 
 function setPill(id, text, cls){
   var el = $(id); el.textContent = text;
@@ -321,6 +324,173 @@ function captureForDetect(){
   }
 }
 
+
+/* ---------- 壁検出（SLAMの点群から縦の面を探すよ） ---------- */
+function normDeg(a){ return ((a + 540) % 360) - 180; }
+function updateWalls(){
+  if (!wallOn || !reality || !reality.worldPoints || !reality.position) return;
+  var now = Date.now();
+  if (now - lastWallAt < 250) return;
+  lastWallAt = now;
+  var cam = reality.position, yaw = cameraYaw();
+  var binSize = 4, bins = {};
+  reality.worldPoints.forEach(function(wp){
+    var p = wp && wp.position;
+    if (!p) return;
+    var dx = p.x - cam.x, dz = p.z - cam.z;
+    var dist = Math.hypot(dx, dz);
+    if (dist < 0.7 || dist > 16) return;
+    /* 地面の点は除いて、縦の面にある高さの点だけ使うよ */
+    var groundY = cam.y > 0.5 ? 0 : cam.y - 1.5;
+    if (p.y < groundY + 0.25 || p.y > groundY + 3.6) return;
+    var ang = normDeg(Math.atan2(dx, -dz) * 180 / Math.PI - yaw * 180 / Math.PI);
+    if (Math.abs(ang) > 68) return;
+    var key = Math.round(ang / binSize);
+    if (!bins[key]) bins[key] = {ang:key * binSize, dists:[], ys:[]};
+    bins[key].dists.push(dist);
+    bins[key].ys.push(p.y);
+  });
+  var good = [];
+  Object.keys(bins).map(Number).sort(function(a,b){ return a-b; }).forEach(function(key){
+    var b = bins[key];
+    if (b.dists.length < 4) return;
+    var sorted = b.dists.slice().sort(function(a,c){ return a-c; });
+    var d = median(sorted);
+    var spread = sorted[Math.floor(sorted.length*0.75)] -
+                 sorted[Math.floor(sorted.length*0.25)];
+    var ySpan = Math.max.apply(null, b.ys) - Math.min.apply(null, b.ys);
+    /* 距離がそろっていて、高さ方向にも広がっている所を壁候補にするよ */
+    if (spread > Math.max(0.55, d * 0.20)) return;
+    if (ySpan < 0.45 && b.dists.length < 9) return;
+    good.push({key:key, ang:b.ang, dist:d * Math.cos(b.ang * Math.PI/180),
+               count:b.dists.length,
+               topY:Math.max.apply(null, b.ys)});
+  });
+  /* 隣り合って距離の近い候補をつないで壁の面にするよ */
+  var segs = [], cur = null;
+  good.forEach(function(g){
+    if (cur && g.key === cur.lastKey + 1 &&
+        Math.abs(g.dist - cur.dist) < Math.max(0.65, cur.dist * 0.20)){
+      cur.endAng = g.ang + binSize/2;
+      cur.dist = (cur.dist * cur.count + g.dist * g.count) / (cur.count + g.count);
+      cur.count += g.count;
+      cur.topY = Math.max(cur.topY, g.topY);
+      cur.lastKey = g.key;
+    } else {
+      if (cur) segs.push(cur);
+      cur = {startAng:g.ang - binSize/2, endAng:g.ang + binSize/2,
+             dist:g.dist, count:g.count, topY:g.topY, lastKey:g.key};
+    }
+  });
+  if (cur) segs.push(cur);
+  segs = segs.filter(function(sg){
+    return sg.endAng - sg.startAng >= 8 && sg.count >= 10;
+  });
+  var groundY2 = cam.y > 0.5 ? 0 : cam.y - 1.5;
+  var next = segs.map(function(sg){
+    function endpoint(angDeg){
+      var a = yaw + angDeg * Math.PI / 180;
+      var radial = sg.dist / Math.max(0.35, Math.cos(angDeg * Math.PI/180));
+      return {x:cam.x + Math.sin(a) * radial,
+              z:cam.z - Math.cos(a) * radial};
+    }
+    var seg = {startAng:sg.startAng, endAng:sg.endAng, dist:sg.dist,
+               count:sg.count, bottomY:groundY2,
+               topY:clamp(sg.topY, groundY2 + 1.1, groundY2 + 3.4),
+               p1:endpoint(sg.startAng), p2:endpoint(sg.endAng),
+               seenAt:now};
+    /* 前の壁と近ければなめらかにつなぐよ */
+    var prev = null, bestDiff = 1e9;
+    wallSegs.forEach(function(old){
+      var diff = Math.abs(normDeg((old.startAng+old.endAng)/2 -
+                                  (seg.startAng+seg.endAng)/2)) +
+                 Math.abs(old.dist - seg.dist) * 8;
+      if (diff < bestDiff){ bestDiff = diff; prev = old; }
+    });
+    if (prev && bestDiff < 22){
+      seg.dist = prev.dist * 0.55 + seg.dist * 0.45;
+      seg.p1 = {x:prev.p1.x*0.55 + seg.p1.x*0.45, z:prev.p1.z*0.55 + seg.p1.z*0.45};
+      seg.p2 = {x:prev.p2.x*0.55 + seg.p2.x*0.45, z:prev.p2.z*0.55 + seg.p2.z*0.45};
+      seg.topY = prev.topY * 0.6 + seg.topY * 0.4;
+    }
+    return seg;
+  });
+  wallSegs = next;
+  setPill("wallPill", "壁: " + wallSegs.length + "面（点" +
+          reality.worldPoints.length + "）", wallSegs.length ? "good" : "");
+}
+/* ワールド座標を画面の位置に変換するよ */
+function project(p){
+  if (!reality || !reality.position || !reality.rotation || !reality.intrinsics)
+    return null;
+  var q = reality.rotation;
+  var vx = p.x - reality.position.x, vy = p.y - reality.position.y,
+      vz = p.z - reality.position.z;
+  /* クォータニオンの逆回転（共役）でカメラ座標にするよ */
+  var ix = -q.x, iy = -q.y, iz = -q.z, iw = q.w;
+  var tx = 2 * (iy * vz - iz * vy), ty = 2 * (iz * vx - ix * vz),
+      tz = 2 * (ix * vy - iy * vx);
+  var cx = vx + iw * tx + (iy * tz - iz * ty);
+  var cy = vy + iw * ty + (iz * tx - ix * tz);
+  var cz = vz + iw * tz + (ix * ty - iy * tx);
+  if (cz > -0.15) return null;
+  var m = reality.intrinsics;
+  var clipX = m[0]*cx + m[4]*cy + m[8]*cz + m[12];
+  var clipY = m[1]*cx + m[5]*cy + m[9]*cz + m[13];
+  var w = -cz;
+  return {x:(clipX/w + 1)/2, y:(1 - clipY/w)/2};
+}
+function drawWalls(ctx, W, H){
+  if (!wallOn) return;
+  var now = Date.now();
+  wallSegs.forEach(function(sg){
+    if (now - sg.seenAt > 1600) return;
+    var corners = [
+      project({x:sg.p1.x, y:sg.bottomY, z:sg.p1.z}),
+      project({x:sg.p2.x, y:sg.bottomY, z:sg.p2.z}),
+      project({x:sg.p2.x, y:sg.topY, z:sg.p2.z}),
+      project({x:sg.p1.x, y:sg.topY, z:sg.p1.z})
+    ];
+    if (corners.some(function(c){ return !c; })) return;
+    ctx.save();
+    ctx.beginPath();
+    corners.forEach(function(c, i){
+      if (i === 0) ctx.moveTo(c.x * W, c.y * H);
+      else ctx.lineTo(c.x * W, c.y * H);
+    });
+    ctx.closePath();
+    ctx.fillStyle = "rgba(255,140,0,.20)";
+    ctx.fill();
+    ctx.clip();
+    /* 斜線で壁っぽくするよ */
+    ctx.strokeStyle = "rgba(255,140,0,.45)"; ctx.lineWidth = 2;
+    var minX = Math.min.apply(null, corners.map(function(c){ return c.x*W; })) - H;
+    var maxX = Math.max.apply(null, corners.map(function(c){ return c.x*W; })) + H;
+    for (var lx = minX; lx < maxX; lx += 26){
+      ctx.beginPath(); ctx.moveTo(lx, H); ctx.lineTo(lx + H, 0); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath();
+    corners.forEach(function(c, i){
+      if (i === 0) ctx.moveTo(c.x * W, c.y * H);
+      else ctx.lineTo(c.x * W, c.y * H);
+    });
+    ctx.closePath();
+    ctx.strokeStyle = "#ff8c00"; ctx.lineWidth = 3; ctx.stroke();
+    var mx = (corners[2].x + corners[3].x)/2 * W;
+    var my = Math.min(corners[2].y, corners[3].y) * H;
+    var label = "🧱 壁 " + sg.dist.toFixed(1) + "m";
+    ctx.font = "bold 13px sans-serif";
+    var tw = ctx.measureText(label).width;
+    ctx.fillStyle = "rgba(10,14,20,.85)";
+    ctx.fillRect(mx - tw/2 - 7, Math.max(2, my - 26), tw + 14, 22);
+    ctx.fillStyle = "#ffb35c"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(label, mx, Math.max(2, my - 26) + 11);
+    ctx.restore();
+  });
+}
+
 /* ---------- 描画（写真の上に四角） ---------- */
 function drawOverlay(){
   var stage = $("stage"), cv = $("overlay");
@@ -333,6 +503,7 @@ function drawOverlay(){
   var ctx = cv.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
+  drawWalls(ctx, W, H);
   var now = Date.now();
   tracks.forEach(function(t){
     var alpha = clamp(1 - (now - t.seenAt) / 900, 0.15, 1);
@@ -415,6 +586,17 @@ function drawMinimap(){
   });
   var yaw = cameraYaw();
   var camPos = reality && reality.position ? reality.position : {x:0, z:0};
+  if (wallOn) wallSegs.forEach(function(sg){
+    function toMap(p){
+      var dx = p.x - camPos.x, dz = p.z - camPos.z;
+      var rx = dx * Math.cos(-yaw) - dz * Math.sin(-yaw);
+      var rz = dx * Math.sin(-yaw) + dz * Math.cos(-yaw);
+      return [cx + rx * s, cy + rz * s];
+    }
+    var a = toMap(sg.p1), b = toMap(sg.p2);
+    ctx.strokeStyle = "#ff8c00"; ctx.lineWidth = 9; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  });
   tracks.forEach(function(t){
     var dx, dz;
     if (t.pos){
@@ -481,6 +663,12 @@ $("calSave").onclick = function(){
   readout("推定 " + tapMark.dist.toFixed(2) + "m／実測 " + actual.toFixed(2) +
           "m／誤差 " + (err >= 0 ? "+" : "") + err.toFixed(2) + "m だよ！");
 };
+$("wallBtn").onclick = function(){
+  wallOn = !wallOn;
+  $("wallBtn").textContent = "🧱 壁表示 " + (wallOn ? "ON" : "OFF");
+  if (!wallOn){ wallSegs = []; setPill("wallPill", "壁: OFF"); }
+  else readout("壁表示をONにしたよ！ スマホをゆっくり動かして壁を見せてね！");
+};
 $("recenterBtn").onclick = function(){
   if (slamMode && window.XR8 && XR8.XrController){
     try{ XR8.XrController.recenter(); readout("中心をリセットしたよ！"); }catch(e){}
@@ -532,6 +720,7 @@ function startXR8(){
                  setPill("posePill", "位置: " + r.position.x.toFixed(1) + ", " +
                          r.position.y.toFixed(1) + ", " + r.position.z.toFixed(1));
              }
+             updateWalls();
              var px = data.processGpuResult && data.processGpuResult.camerapixelarray;
              if (px && px.pixels) pixelFrame = px;
            },
@@ -556,6 +745,7 @@ function startFallback(){
   fallbackMode = true; slamMode = false;
   setPill("modePill", "通常カメラ（SLAMなし）", "bad");
   setPill("trackPill", "SLAM: 使えないよ", "bad");
+  setPill("wallPill", "壁: SLAM時のみ", "bad");
   $("gl").style.display = "none";
   var v = $("fallbackVideo");
   v.style.display = "block";
