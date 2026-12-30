@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>周囲確認ビュー 8th Wall試作</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#101114;color:#eef0f3;
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+    overflow:hidden}
+  #stage{position:fixed;inset:0}
+  #gl,#fallbackVideo,#overlay{position:absolute;inset:0;width:100%;height:100%}
+  #fallbackVideo{object-fit:cover;display:none}
+  #overlay{pointer-events:none}
+  #topbar{position:absolute;top:0;left:0;right:0;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;
+    display:flex;gap:6px;flex-wrap:wrap;align-items:center;
+    background:linear-gradient(rgba(0,0,0,.55),transparent);z-index:5}
+  .pill{background:rgba(16,18,22,.78);border:1px solid rgba(255,255,255,.22);
+    border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700}
+  .pill.good{border-color:#37d67a;color:#7ee8ae}
+  .pill.bad{border-color:#ff5252;color:#ff9a9a}
+  #panel{position:absolute;left:0;right:0;bottom:0;z-index:5;
+    padding:8px 10px calc(10px + env(safe-area-inset-bottom));
+    background:linear-gradient(transparent,rgba(0,0,0,.72) 26%);
+    display:flex;gap:10px;align-items:flex-end}
+  #minimap{width:128px;height:128px;border-radius:14px;border:1px solid rgba(255,255,255,.25);
+    background:#26282b;flex:0 0 auto}
+  #side{flex:1;min-width:0}
+  #readout{font-size:13px;line-height:1.45;font-weight:700;text-shadow:0 1px 3px #000;
+    min-height:38px}
+  #btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  button{background:rgba(22,26,34,.92);color:#eef0f3;border:1.5px solid rgba(255,255,255,.3);
+    border-radius:12px;padding:9px 12px;font-size:13px;font-weight:800}
+  button:active{background:#1d4e82}
+  #calRow{display:none;gap:6px;margin-top:6px;align-items:center;flex-wrap:wrap}
+  #calRow input{width:86px;padding:9px;border-radius:12px;border:1.5px solid rgba(255,255,255,.3);
+    background:rgba(16,18,22,.92);color:#eef0f3;font-size:15px}
+  #startScreen{position:absolute;inset:0;z-index:10;background:#141518;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:14px;padding:24px;text-align:center}
+  #startScreen h1{font-size:22px;margin:0}
+  #startScreen p{margin:0;color:#b9bec7;line-height:1.7;font-size:14px;max-width:420px}
+  #startBtn{background:#1d7a4a;border-color:#37d67a;font-size:18px;padding:16px 30px;border-radius:16px}
+  #startMsg{color:#ffb020;font-weight:700;min-height:20px;font-size:13px}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <video id="fallbackVideo" playsinline muted autoplay></video>
+  <canvas id="overlay"></canvas>
+  <div id="topbar">
+    <span class="pill" id="modePill">準備中</span>
+    <span class="pill" id="trackPill">SLAM: -</span>
+    <span class="pill" id="posePill">位置: -</span>
+    <span class="pill" id="fpsPill">検出: -</span>
+  </div>
+  <div id="panel">
+    <canvas id="minimap" width="256" height="256"></canvas>
+    <div id="side">
+      <div id="readout">画面をタップすると、その場所までの距離を測るよ！</div>
+      <div id="btns">
+        <button id="recenterBtn" type="button">🧭 中心リセット</button>
+        <button id="captureBtn" type="button">📸 写真を保存</button>
+        <button id="calBtn" type="button">📏 実測と比べる</button>
+      </div>
+      <div id="calRow">
+        <input id="calInput" type="number" inputmode="decimal" step="0.1" min="0" placeholder="実測 m">
+        <button id="calSave" type="button">記録</button>
+        <span id="calResult" style="font-size:12px;font-weight:700"></span>
+      </div>
+    </div>
+  </div>
+  <div id="startScreen">
+    <h1>🛰️ 周囲確認ビュー 8th Wall試作</h1>
+    <p>カメラ映像に検出した場所を四角で表示して、8th WallのSLAMで足元の3D位置と距離を測る試作だよ！<br>
+    始めたらスマホをゆっくり左右に動かして、地面や周りを見せてね！</p>
+    <button id="startBtn" type="button">▶️ 始める</button>
+    <div id="startMsg"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1/dist/xr.js" async crossorigin="anonymous" data-preload-chunks="slam"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script>
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+function median(arr){
+  if (!arr.length) return null;
+  var s = arr.slice().sort(function(a,b){ return a-b; });
+  return s[Math.floor(s.length/2)];
+}
+
+/* 検出する種類と、大きさから距離を出すための実寸（高さm） */
+var LABELS = {
+  person:{name:"人", h:1.65, color:"#37d67a"},
+  car:{name:"車", h:1.5, color:"#4da3ff"},
+  truck:{name:"トラック", h:3.0, color:"#b18cff"},
+  bus:{name:"バス", h:3.1, color:"#ffb020"},
+  bicycle:{name:"自転車", h:1.1, color:"#ff7ab6"},
+  motorcycle:{name:"バイク", h:1.2, color:"#ff7ab6"},
+  dog:{name:"犬", h:0.55, color:"#c98d54"},
+  cat:{name:"猫", h:0.35, color:"#c98d54"}
+};
+
+var model = null, started = false, slamMode = false, fallbackMode = false;
+var reality = null;              /* XR8のカメラ位置・向き */
+var tracks = [];                 /* 追跡中の検出 */
+var tapMark = null;              /* タップした場所の測定 */
+var calRecords = [];
+var detectBusy = false, lastDetectAt = 0, detectTimes = [];
+var inputCanvas = document.createElement("canvas");
+var pixelFrame = null;           /* CameraPixelArrayの最新フレーム */
+var glCaptureOk = null;          /* GLキャンバスから画像が取れるか */
+var frameCount = 0;
+
+function setPill(id, text, cls){
+  var el = $(id); el.textContent = text;
+  el.className = "pill" + (cls ? " " + cls : "");
+}
+function readout(html){ $("readout").innerHTML = html; }
+
+/* ---------- モデル読み込み ---------- */
+function loadModel(){
+  if (model) return Promise.resolve(model);
+  setPill("fpsPill", "検出モデル読み込み中…");
+  return cocoSsd.load({base:"lite_mobilenet_v2"}).then(function(m){
+    model = m; setPill("fpsPill", "検出: 準備OK", "good");
+    return m;
+  });
+}
+
+/* ---------- 距離の推定 ---------- */
+/* 枠の高さと実寸から出す距離（SLAMが使えない時の保険） */
+function sizeDistance(info, hFrac){
+  var fovV = 55; /* 縦の画角の目安だよ */
+  if (reality && reality.intrinsics && reality.intrinsics[5])
+    fovV = 2 * Math.atan(1 / reality.intrinsics[5]) * 180 / Math.PI;
+  var ang = hFrac * fovV * Math.PI / 180;
+  if (ang <= 0.001) return null;
+  return clamp((info.h / 2) / Math.tan(ang / 2), 0.5, 60);
+}
+/* SLAMのhitTestで、枠の足元まわりを何点か測って中央値を取るよ */
+function slamDistance(cxFrac, bottomFrac){
+  if (!slamMode || !window.XR8 || !XR8.XrController) return null;
+  var pts = [[0,0],[-0.06,0],[0.06,0],[-0.03,-0.02],[0.03,-0.02],[0,-0.04]];
+  var dists = [], positions = [];
+  pts.forEach(function(o){
+    var x = clamp(cxFrac + o[0], 0.01, 0.99);
+    var y = clamp(bottomFrac + o[1], 0.01, 0.99);
+    try{
+      var hits = XR8.XrController.hitTest(x, y, ["FEATURE_POINT"]) || [];
+      if (!hits.length) hits = XR8.XrController.hitTest(x, y, []) || [];
+      hits.forEach(function(h){
+        if (h && h.distance > 0.3 && h.distance < 60){
+          dists.push(h.distance);
+          if (h.position) positions.push(h.position);
+        }
+      });
+    }catch(e){}
+  });
+  if (!dists.length) return null;
+  var d = median(dists);
+  /* 中央値から大きく外れた点は捨てて、位置も中央に近いものを使うよ */
+  var near = positions.filter(function(p){
+    if (!reality || !reality.position) return true;
+    var dd = Math.hypot(p.x-reality.position.x, p.y-reality.position.y,
+                        p.z-reality.position.z);
+    return Math.abs(dd - d) < Math.max(0.6, d * 0.35);
+  });
+  var pos = null;
+  if (near.length){
+    pos = {x:median(near.map(function(p){return p.x;})),
+           y:median(near.map(function(p){return p.y;})),
+           z:median(near.map(function(p){return p.z;}))};
+  }
+  return {dist:d, pos:pos, samples:dists.length};
+}
+
+/* ---------- 追跡と平滑化 ---------- */
+function updateTracks(dets){
+  var now = Date.now();
+  dets.forEach(function(d){
+    var best = null, bestScore = 1e9;
+    tracks.forEach(function(t){
+      if (t.cls !== d.cls || t.matched) return;
+      var sc = Math.hypot(t.cx - d.cx, t.cy - d.cy) * 2 +
+               Math.abs(Math.log((d.dist||6) / (t.dist||6)));
+      if (sc < bestScore){ bestScore = sc; best = t; }
+    });
+    if (best && bestScore < 0.55){
+      var t = best;
+      /* 距離の急な跳ねは外れ値として弱めるよ */
+      if (d.dist){
+        var meas = clamp(d.dist, t.dist * 0.7, t.dist * 1.45);
+        t.dist += (meas - t.dist) * 0.45;
+        t.distHist.push(d.dist);
+        if (t.distHist.length > 7) t.distHist.shift();
+        t.distMed = median(t.distHist);
+      }
+      t.x += (d.x - t.x) * 0.55; t.y += (d.y - t.y) * 0.55;
+      t.w += (d.w - t.w) * 0.55; t.h += (d.h - t.h) * 0.55;
+      t.cx = t.x + t.w/2; t.cy = t.y + t.h/2;
+      t.score = t.score * 0.6 + d.score * 0.4;
+      t.src = d.src; t.pos = d.pos || t.pos;
+      /* 向きはワールド座標の動きから出すよ */
+      if (d.pos){
+        if (t.lastPos && now - t.lastPosAt >= 350){
+          var dt = (now - t.lastPosAt) / 1000;
+          var vx = (d.pos.x - t.lastPos.x) / dt;
+          var vz = (d.pos.z - t.lastPos.z) / dt;
+          if (Math.hypot(vx, vz) > 0.35 && Math.hypot(vx, vz) < 25){
+            var target = Math.atan2(vx, -vz) * 180 / Math.PI;
+            var diff = ((target - (t.heading||0) + 540) % 360) - 180;
+            t.heading = (t.heading || 0) + diff * 0.4;
+          }
+          t.lastPos = d.pos; t.lastPosAt = now;
+        } else if (!t.lastPos){ t.lastPos = d.pos; t.lastPosAt = now; }
+      }
+      t.seenAt = now; t.matched = true;
+    } else {
+      tracks.push({cls:d.cls, name:d.name, color:d.color, score:d.score,
+        x:d.x, y:d.y, w:d.w, h:d.h, cx:d.cx, cy:d.cy,
+        dist:d.dist || 6, distMed:d.dist || 6, distHist:d.dist ? [d.dist] : [],
+        src:d.src, pos:d.pos, heading:null, lastPos:d.pos, lastPosAt:now,
+        seenAt:now, matched:true});
+    }
+  });
+  tracks = tracks.filter(function(t){
+    t.matched = false;
+    return now - t.seenAt < 900;
+  });
+}
+
+/* ---------- 検出 ---------- */
+function runDetect(sourceCanvas){
+  if (!model || detectBusy) return;
+  var now = Date.now();
+  if (now - lastDetectAt < 90) return;
+  lastDetectAt = now; detectBusy = true;
+  var iw = sourceCanvas.width, ih = sourceCanvas.height;
+  model.detect(sourceCanvas, 20, 0.32).then(function(preds){
+    detectBusy = false;
+    detectTimes.push(Date.now());
+    detectTimes = detectTimes.filter(function(t){ return Date.now() - t < 2000; });
+    setPill("fpsPill", "検出: " + (detectTimes.length/2).toFixed(1) + "回/秒", "good");
+    var dets = [];
+    preds.forEach(function(p){
+      var info = LABELS[p.class];
+      if (!info || p.score < 0.35) return;
+      var x = p.bbox[0]/iw, y = p.bbox[1]/ih;
+      var w = p.bbox[2]/iw, h = p.bbox[3]/ih;
+      if (w * h > 0.62) return; /* 画面いっぱいの枠は建物の誤認として捨てるよ */
+      var cx = x + w/2, bottom = y + h;
+      var slam = slamDistance(cx, bottom);
+      var sizeD = sizeDistance(info, h);
+      var dist, src, pos = null;
+      if (slam && (!sizeD || (slam.dist > sizeD * 0.35 && slam.dist < sizeD * 2.8))){
+        dist = slam.dist; src = "SLAM"; pos = slam.pos;
+      } else if (sizeD){
+        dist = sizeD; src = slam ? "大きさ（SLAMと不一致）" : "大きさ";
+      } else return;
+      dets.push({cls:p.class, name:info.name, color:info.color,
+        score:Math.round(p.score*100), x:x, y:y, w:w, h:h, cx:cx, cy:y+h/2,
+        dist:dist, src:src, pos:pos});
+    });
+    updateTracks(dets);
+  }).catch(function(){ detectBusy = false; });
+}
+
+/* GLキャンバスの絵を検出用に取り込むよ（取れない時はピクセル配列を使うよ） */
+function captureForDetect(){
+  if (!model || detectBusy) return;
+  var stage = $("stage");
+  var W = stage.clientWidth, H = stage.clientHeight;
+  if (!W || !H) return;
+  var scale = 512 / Math.max(W, H);
+  var iw = Math.round(W * scale), ih = Math.round(H * scale);
+  if (inputCanvas.width !== iw || inputCanvas.height !== ih){
+    inputCanvas.width = iw; inputCanvas.height = ih;
+  }
+  var ctx = inputCanvas.getContext("2d", {willReadFrequently:true});
+  if (fallbackMode){
+    var v = $("fallbackVideo");
+    if (!v.videoWidth) return;
+    ctx.drawImage(v, 0, 0, iw, ih);
+    runDetect(inputCanvas);
+    return;
+  }
+  if (glCaptureOk !== false){
+    try{
+      ctx.drawImage($("gl"), 0, 0, iw, ih);
+      if (glCaptureOk === null && frameCount > 30){
+        var px = ctx.getImageData(0, 0, iw, ih).data;
+        var sum = 0;
+        for (var i = 0; i < px.length; i += 4096) sum += px[i] + px[i+1] + px[i+2];
+        glCaptureOk = sum > 30;
+        if (!glCaptureOk) return;
+      }
+      if (glCaptureOk !== false){ runDetect(inputCanvas); return; }
+    }catch(e){ glCaptureOk = false; }
+  }
+  if (pixelFrame && pixelFrame.pixels){
+    var cols = pixelFrame.cols, rows = pixelFrame.rows;
+    var tmp = captureForDetect.tmp || (captureForDetect.tmp = document.createElement("canvas"));
+    tmp.width = cols; tmp.height = rows;
+    var tctx = tmp.getContext("2d");
+    var img = tctx.createImageData(cols, rows);
+    var rowBytes = pixelFrame.rowBytes || cols * 4;
+    for (var r = 0; r < rows; r++){
+      var srcOff = r * rowBytes, dstOff = r * cols * 4;
+      img.data.set(pixelFrame.pixels.subarray(srcOff, srcOff + cols * 4), dstOff);
+    }
+    tctx.putImageData(img, 0, 0);
+    ctx.drawImage(tmp, 0, 0, iw, ih);
+    runDetect(inputCanvas);
+  }
+}
+
+/* ---------- 描画（写真の上に四角） ---------- */
+function drawOverlay(){
+  var stage = $("stage"), cv = $("overlay");
+  var W = stage.clientWidth, H = stage.clientHeight;
+  if (!W || !H) return;
+  var dpr = Math.min(devicePixelRatio || 1, 2);
+  if (cv.width !== Math.round(W*dpr) || cv.height !== Math.round(H*dpr)){
+    cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr);
+  }
+  var ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  var now = Date.now();
+  tracks.forEach(function(t){
+    var alpha = clamp(1 - (now - t.seenAt) / 900, 0.15, 1);
+    var x = t.x * W, y = t.y * H, w = t.w * W, h = t.h * H;
+    ctx.save(); ctx.globalAlpha = alpha;
+    /* 四角（長方形）の枠と角の強調 */
+    ctx.strokeStyle = t.color; ctx.lineWidth = 3;
+    ctx.strokeRect(x, y, w, h);
+    ctx.lineWidth = 5; ctx.lineCap = "round";
+    var c = Math.min(22, w * 0.25, h * 0.25);
+    [[x,y,1,1],[x+w,y,-1,1],[x,y+h,1,-1],[x+w,y+h,-1,-1]].forEach(function(k){
+      ctx.beginPath();
+      ctx.moveTo(k[0] + k[2]*c, k[1]); ctx.lineTo(k[0], k[1]);
+      ctx.lineTo(k[0], k[1] + k[3]*c); ctx.stroke();
+    });
+    /* 足元の点（SLAMで測った場所） */
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath(); ctx.arc(x + w/2, y + h, 4.5, 0, 7); ctx.fill();
+    ctx.strokeStyle = t.color; ctx.lineWidth = 2; ctx.stroke();
+    /* ラベル */
+    var dist = t.distMed || t.dist;
+    var label = t.name + " " + Math.round(t.score) + "%・" +
+                dist.toFixed(1) + "m（" + t.src + "）" +
+                (t.heading != null ? "・向き" + Math.round(t.heading) + "°" : "");
+    ctx.font = "bold 13px sans-serif";
+    var tw = ctx.measureText(label).width;
+    var ly = Math.max(4, y - 26);
+    ctx.fillStyle = "rgba(10,14,20,.82)";
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, ly, tw + 14, 22, 7);
+    else ctx.rect(x, ly, tw + 14, 22);
+    ctx.fill();
+    ctx.fillStyle = "#eef0f3"; ctx.textBaseline = "middle";
+    ctx.fillText(label, x + 7, ly + 11);
+    ctx.restore();
+  });
+  if (tapMark){
+    var mx = tapMark.x * W, my = tapMark.y * H;
+    ctx.save();
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(mx, my, 14, 0, 7); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(mx - 20, my); ctx.lineTo(mx - 6, my);
+    ctx.moveTo(mx + 6, my); ctx.lineTo(mx + 20, my);
+    ctx.moveTo(mx, my - 20); ctx.lineTo(mx, my - 6);
+    ctx.moveTo(mx, my + 6); ctx.lineTo(mx, my + 20);
+    ctx.stroke();
+    if (tapMark.dist){
+      var txt = tapMark.dist.toFixed(2) + "m";
+      ctx.font = "bold 14px sans-serif";
+      var tw2 = ctx.measureText(txt).width;
+      ctx.fillStyle = "rgba(10,14,20,.85)";
+      ctx.fillRect(mx - tw2/2 - 7, my + 18, tw2 + 14, 22);
+      ctx.fillStyle = "#7ee8ae"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(txt, mx, my + 29);
+    }
+    ctx.restore();
+  }
+}
+
+/* ---------- ミニ俯瞰 ---------- */
+function cameraYaw(){
+  if (!reality || !reality.rotation) return 0;
+  var q = reality.rotation;
+  /* カメラの前方向（-Z）をクォータニオンで回すよ */
+  var fx = -2 * (q.x * q.z + q.w * q.y);
+  var fz = -(1 - 2 * (q.x * q.x + q.y * q.y));
+  return Math.atan2(fx, -fz);
+}
+function drawMinimap(){
+  var cv = $("minimap"), ctx = cv.getContext("2d");
+  var W = cv.width, H = cv.height, cx = W/2, cy = H * 0.72;
+  var range = 14, s = (cy - 14) / range;
+  ctx.fillStyle = "#26282b"; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "rgba(255,255,255,.14)"; ctx.lineWidth = 1;
+  [5, 10].forEach(function(r){
+    ctx.beginPath(); ctx.arc(cx, cy, r * s, 0, 7); ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,.45)"; ctx.font = "18px sans-serif";
+    ctx.fillText(r + "m", cx + 4, cy - r * s + 16);
+  });
+  var yaw = cameraYaw();
+  var camPos = reality && reality.position ? reality.position : {x:0, z:0};
+  tracks.forEach(function(t){
+    var dx, dz;
+    if (t.pos){
+      dx = t.pos.x - camPos.x; dz = t.pos.z - camPos.z;
+    } else {
+      var bearing = (t.cx - 0.5) * 60 * Math.PI / 180;
+      dx = Math.sin(bearing) * t.dist; dz = -Math.cos(bearing) * t.dist;
+      var wx = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+      var wz = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+      dx = wx; dz = wz;
+    }
+    /* カメラ向きを上にして回すよ */
+    var rx = dx * Math.cos(-yaw) - dz * Math.sin(-yaw);
+    var rz = dx * Math.sin(-yaw) + dz * Math.cos(-yaw);
+    var px = cx + rx * s, py = cy + rz * s;
+    ctx.fillStyle = t.color;
+    ctx.beginPath(); ctx.arc(px, py, 11, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = "#101114"; ctx.font = "bold 15px sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(t.name.slice(0, 1), px, py + 1);
+  });
+  ctx.fillStyle = "#eef0f3";
+  ctx.beginPath(); ctx.arc(cx, cy, 12, 0, 7); ctx.fill();
+  ctx.strokeStyle = "#4da3ff"; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = "#16222f"; ctx.font = "bold 13px sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("自", cx, cy + 1);
+}
+function loop(){
+  drawOverlay();
+  drawMinimap();
+  requestAnimationFrame(loop);
+}
+
+/* ---------- タップ測定と実測比較 ---------- */
+$("stage").addEventListener("pointerdown", function(e){
+  if (!started || e.target.closest("#panel") || e.target.closest("#topbar")) return;
+  var stage = $("stage");
+  var x = e.clientX / stage.clientWidth, y = e.clientY / stage.clientHeight;
+  var slam = slamDistance(x, y);
+  tapMark = {x:x, y:y, dist:slam ? slam.dist : null, pos:slam ? slam.pos : null};
+  if (slam){
+    readout("タップした場所まで <b>" + slam.dist.toFixed(2) + "m</b>（" +
+            slam.samples + "点の中央値）だよ！");
+  } else {
+    readout("その場所はSLAMで測れなかったよ！ 地面の模様がある所をタップしてみてね！");
+  }
+});
+$("calBtn").onclick = function(){
+  var row = $("calRow");
+  row.style.display = row.style.display === "flex" ? "none" : "flex";
+};
+$("calSave").onclick = function(){
+  var actual = parseFloat($("calInput").value);
+  if (!tapMark || !tapMark.dist){ readout("先に測りたい場所をタップしてね！"); return; }
+  if (!(actual > 0)){ readout("実測の距離を入れてね！"); return; }
+  var err = tapMark.dist - actual;
+  calRecords.push({est:tapMark.dist, actual:actual, err:err});
+  var avgAbs = calRecords.reduce(function(a,r){ return a + Math.abs(r.err); }, 0) / calRecords.length;
+  var avgPct = calRecords.reduce(function(a,r){ return a + Math.abs(r.err)/r.actual*100; }, 0) / calRecords.length;
+  $("calResult").textContent = calRecords.length + "回・平均誤差 " +
+    avgAbs.toFixed(2) + "m（" + avgPct.toFixed(1) + "%）";
+  readout("推定 " + tapMark.dist.toFixed(2) + "m／実測 " + actual.toFixed(2) +
+          "m／誤差 " + (err >= 0 ? "+" : "") + err.toFixed(2) + "m だよ！");
+};
+$("recenterBtn").onclick = function(){
+  if (slamMode && window.XR8 && XR8.XrController){
+    try{ XR8.XrController.recenter(); readout("中心をリセットしたよ！"); }catch(e){}
+  } else readout("SLAMモードの時だけ使えるよ！");
+};
+$("captureBtn").onclick = function(){
+  var stage = $("stage");
+  var W = stage.clientWidth, H = stage.clientHeight;
+  var out = document.createElement("canvas");
+  out.width = W; out.height = H;
+  var ctx = out.getContext("2d");
+  try{
+    ctx.drawImage(fallbackMode ? $("fallbackVideo") : $("gl"), 0, 0, W, H);
+    ctx.drawImage($("overlay"), 0, 0, W, H);
+    var a = document.createElement("a");
+    a.href = out.toDataURL("image/png");
+    a.download = "surround-ar.png";
+    a.click();
+    readout("四角つきの写真を保存したよ！");
+  }catch(e){
+    readout("写真の保存ができなかったよ！ スクショで撮ってね！");
+  }
+};
+
+/* ---------- 8th Wall 起動 ---------- */
+function startXR8(){
+  return new Promise(function(resolve, reject){
+    var done = false;
+    function fail(msg){ if (!done){ done = true; reject(new Error(msg)); } }
+    function begin(){
+      if (done) return;
+      try{
+        XR8.XrController.configure({scale:"absolute", enableWorldPoints:true});
+        XR8.addCameraPipelineModules([
+          XR8.GlTextureRenderer.pipelineModule(),
+          XR8.XrController.pipelineModule(),
+          XR8.CameraPixelArray.pipelineModule({maxDimension:640}),
+          {name:"surroundar",
+           onStart:function(){ slamMode = true; setPill("modePill", "8th Wall SLAM", "good"); },
+           onUpdate:function(data){
+             frameCount++;
+             var r = data.processCpuResult && data.processCpuResult.reality;
+             if (r){
+               reality = r;
+               var st = r.trackingStatus || "-";
+               setPill("trackPill", "SLAM: " + st,
+                       st === "NORMAL" ? "good" : "bad");
+               if (r.position)
+                 setPill("posePill", "位置: " + r.position.x.toFixed(1) + ", " +
+                         r.position.y.toFixed(1) + ", " + r.position.z.toFixed(1));
+             }
+             var px = data.processGpuResult && data.processGpuResult.camerapixelarray;
+             if (px && px.pixels) pixelFrame = px;
+           },
+           onRender:function(){ captureForDetect(); },
+           onException:function(err){ fail(String(err && err.message || err)); }
+          }
+        ]);
+        var opts = {canvas:$("gl")};
+        try{ opts.allowedDevices = XR8.XrConfig.device().ANY; }catch(e){}
+        XR8.run(opts);
+        done = true; resolve();
+      }catch(e){ fail(String(e && e.message || e)); }
+    }
+    if (window.XR8) begin();
+    else{
+      window.addEventListener("xrloaded", begin, {once:true});
+      setTimeout(function(){ fail("8th Wallの読み込みが終わらなかったよ"); }, 15000);
+    }
+  });
+}
+function startFallback(){
+  fallbackMode = true; slamMode = false;
+  setPill("modePill", "通常カメラ（SLAMなし）", "bad");
+  setPill("trackPill", "SLAM: 使えないよ", "bad");
+  $("gl").style.display = "none";
+  var v = $("fallbackVideo");
+  v.style.display = "block";
+  return navigator.mediaDevices.getUserMedia({
+    video:{facingMode:{ideal:"environment"}, width:{ideal:1280}, height:{ideal:960}},
+    audio:false
+  }).then(function(stream){
+    v.srcObject = stream;
+    setInterval(captureForDetect, 120);
+  });
+}
+
+$("startBtn").onclick = function(){
+  if (started) return;
+  started = true;
+  $("startBtn").disabled = true;
+  $("startMsg").textContent = "準備しているよ…";
+  var motion = Promise.resolve();
+  try{
+    if (typeof DeviceOrientationEvent !== "undefined" &&
+        DeviceOrientationEvent.requestPermission)
+      motion = DeviceOrientationEvent.requestPermission().catch(function(){});
+    if (typeof DeviceMotionEvent !== "undefined" &&
+        DeviceMotionEvent.requestPermission)
+      motion = motion.then(function(){
+        return DeviceMotionEvent.requestPermission().catch(function(){});
+      });
+  }catch(e){}
+  motion.then(loadModel).then(function(){
+    return startXR8().catch(function(err){
+      $("startMsg").textContent = "8th Wallが使えなかったから通常カメラで始めるよ！（" + err.message + "）";
+      return startFallback();
+    });
+  }).then(function(){
+    $("startScreen").classList.add("hidden");
+    readout(slamMode
+      ? "スマホをゆっくり動かして周りを見せてね！ 四角の足元で距離を測るよ！"
+      : "通常カメラモードだよ！ 距離は大きさからの推定だよ！");
+    loop();
+  }).catch(function(err){
+    started = false;
+    $("startBtn").disabled = false;
+    $("startMsg").textContent = "始められなかったよ！ カメラの許可を確認してね！（" +
+      String(err && err.message || err) + "）";
+  });
+};
+</script>
+</body>
+</html>
