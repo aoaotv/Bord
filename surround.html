@@ -121,7 +121,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead">前にあるものを、名前入りの丸で表示するよ！駐車場の白線も出るよ！</p>
+  <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
     <button class="role" id="roleCam" type="button">
@@ -243,9 +243,9 @@
    どれか1か所でもつながれば届くよ。サーバー不要！
    撮影側: 前に付けたカメラ1個（Pixel 7a超広角優先）
            → COCO-SSD軽量モデルでリアルタイム検出 → 暗号化して送信
-   確認側: 受信 → 名前入りの丸だけの俯瞰表示（駐車場の白線つき）
+   確認側: 受信 → 名前入りの丸だけの俯瞰表示
    撮影側でも同じ俯瞰表示が見られるよ（映像／俯瞰／両方の切替つき）。
-   映像や画像は送らないよ。送るのは丸と白線の位置の数字だけだよ
+   映像や画像は送らないよ。送るのは丸の位置の数字だけだよ
    ========================================================= */
 var BROKERS = [
   {name:"EMQX",     url:"wss://broker.emqx.io:8084/mqtt"},
@@ -705,7 +705,7 @@ function startCameraSide(){
   resetLensProbe();
   openCamera();
   loadModel(false);
-  camObjects = []; currentLines = []; parkLines = [];
+  camObjects = [];
   setCamMode(camMode);
   ensureDrawLoop();
 }
@@ -1107,126 +1107,6 @@ function trackDets(dets){
   });
 }
 
-/* ---------- 駐車場の白線 ----------
-   小さい画像で白い画素の並びを探して、地面の座標に直してから
-   まっすぐな線にまとめるよ。2回続けて見えた線だけ表示するよ */
-var parkLines = [], currentLines = [], lastParkAt = 0;
-var parkCanvas = document.createElement("canvas");
-function isWhitePx(data, o){
-  var r = data[o], g = data[o+1], b = data[o+2];
-  var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-  return mn > 158 && mx - mn < 44;
-}
-function detectParkingLines(src, iw, ih){
-  var pw = 320, ph = Math.max(120, Math.round(320 * ih / iw));
-  parkCanvas.width = pw; parkCanvas.height = ph;
-  var ctx = parkCanvas.getContext("2d", {willReadFrequently:true});
-  ctx.drawImage(src, 0, 0, pw, ph);
-  var data;
-  try{ data = ctx.getImageData(0, 0, pw, ph).data; }catch(e){ return; }
-  var aspect = iw / ih, pts = [], seen = {};
-  function addPoint(fx, fy){
-    var g = groundDist(fy, aspect);
-    if (!g || g < 1.1 || g > 18) return;
-    var rad = bearingOf(fx, currentFov) * Math.PI / 180;
-    var gx = Math.sin(rad) * g, gz = Math.cos(rad) * g;
-    if (Math.abs(gx) > 14) return;
-    var key = Math.round(gx / 0.13) + ":" + Math.round(gz / 0.13);
-    if (seen[key]) return;
-    seen[key] = 1; pts.push([gx, gz]);
-  }
-  var y, x, runStart;
-  /* 横に走査: 縦向きの白線（駐車枠の左右の線）が見つかるよ */
-  for (y = Math.floor(ph * 0.54); y < ph; y += 3){
-    runStart = -1;
-    for (x = 0; x <= pw; x++){
-      var white = x < pw && isWhitePx(data, (y * pw + x) * 4);
-      if (white && runStart < 0) runStart = x;
-      if (!white && runStart >= 0){
-        var rw = x - runStart;
-        if (rw >= 2 && rw <= pw * 0.07)
-          addPoint((runStart + x - 1) / 2 / pw, y / ph);
-        runStart = -1;
-      }
-    }
-  }
-  /* 縦に走査: 横向きの白線（駐車枠の奥の線）が見つかるよ */
-  for (x = 2; x < pw - 2; x += 3){
-    runStart = -1;
-    for (y = Math.floor(ph * 0.54); y <= ph; y++){
-      var white2 = y < ph && isWhitePx(data, (y * pw + x) * 4);
-      if (white2 && runStart < 0) runStart = y;
-      if (!white2 && runStart >= 0){
-        var rh2 = y - runStart;
-        if (rh2 >= 2 && rh2 <= ph * 0.07)
-          addPoint(x / pw, (runStart + y - 1) / 2 / ph);
-        runStart = -1;
-      }
-    }
-  }
-  /* 点の集まりから、まっすぐな線を最大8本取り出すよ */
-  var found = [], rest = pts.slice();
-  for (var li = 0; li < 8 && rest.length >= 8; li++){
-    var bestLine = null;
-    for (var iter = 0; iter < 160; iter++){
-      var a = rest[(Math.random() * rest.length) | 0];
-      var b = rest[(Math.random() * rest.length) | 0];
-      var dx = b[0] - a[0], dz = b[1] - a[1];
-      var len = Math.hypot(dx, dz);
-      if (len < 1.0 || len > 7) continue;
-      dx /= len; dz /= len;
-      var inl = [], tmin = 1e9, tmax = -1e9;
-      for (var i = 0; i < rest.length; i++){
-        var px = rest[i][0] - a[0], pz = rest[i][1] - a[1];
-        if (Math.abs(px * dz - pz * dx) > 0.15) continue;
-        var tt = px * dx + pz * dz;
-        inl.push(i);
-        if (tt < tmin) tmin = tt;
-        if (tt > tmax) tmax = tt;
-      }
-      if (inl.length >= 7 && tmax - tmin > 1.4 &&
-          (!bestLine || inl.length > bestLine.inl.length))
-        bestLine = {a:a, dx:dx, dz:dz, inl:inl, tmin:tmin, tmax:tmax};
-    }
-    if (!bestLine) break;
-    var trim = (bestLine.tmax - bestLine.tmin) * 0.04;
-    var t1 = bestLine.tmin + trim, t2 = bestLine.tmax - trim;
-    found.push({
-      x1:bestLine.a[0] + bestLine.dx * t1, z1:bestLine.a[1] + bestLine.dz * t1,
-      x2:bestLine.a[0] + bestLine.dx * t2, z2:bestLine.a[1] + bestLine.dz * t2
-    });
-    var drop = {};
-    bestLine.inl.forEach(function(i){ drop[i] = 1; });
-    rest = rest.filter(function(_, i){ return !drop[i]; });
-  }
-  /* 前の線とつなげて平滑化。2回続けて見えた線だけ出すよ */
-  var now = Date.now();
-  found.forEach(function(f){
-    var best = null, bestD = 1e9, flip = false;
-    parkLines.forEach(function(pl){
-      var d1 = Math.hypot(pl.x1 - f.x1, pl.z1 - f.z1) +
-               Math.hypot(pl.x2 - f.x2, pl.z2 - f.z2);
-      var d2 = Math.hypot(pl.x1 - f.x2, pl.z1 - f.z2) +
-               Math.hypot(pl.x2 - f.x1, pl.z2 - f.z1);
-      if (Math.min(d1, d2) < bestD){ bestD = Math.min(d1, d2); best = pl; flip = d2 < d1; }
-    });
-    if (best && bestD < 1.6){
-      var fx1 = flip ? f.x2 : f.x1, fz1 = flip ? f.z2 : f.z1;
-      var fx2 = flip ? f.x1 : f.x2, fz2 = flip ? f.z1 : f.z2;
-      best.x1 += (fx1 - best.x1) * 0.55; best.z1 += (fz1 - best.z1) * 0.55;
-      best.x2 += (fx2 - best.x2) * 0.55; best.z2 += (fz2 - best.z2) * 0.55;
-      best.hits++; best.seenAt = now;
-    } else {
-      parkLines.push({x1:f.x1, z1:f.z1, x2:f.x2, z2:f.z2, hits:1, seenAt:now});
-    }
-  });
-  parkLines = parkLines.filter(function(pl){ return now - pl.seenAt < 1500; });
-  currentLines = parkLines.filter(function(pl){ return pl.hits >= 2; })
-    .slice(0, 10).map(function(pl){
-      return {x1:Math.round(pl.x1*10)/10, z1:Math.round(pl.z1*10)/10,
-              x2:Math.round(pl.x2*10)/10, z2:Math.round(pl.z2*10)/10};
-    });
-}
 function detectLoop(gen){
   if (!detecting || gen !== detectGen) return;
   var v = $("video");
@@ -1289,17 +1169,13 @@ function detectLoop(gen){
     });
     var dets = trackDets(raw);
     lastSentDetCount = dets.length;
-    if (now - lastParkAt > 300){
-      lastParkAt = now;
-      detectParkingLines(inputCanvas, iw, ih);
-    }
     drawOverlay(kept, iw, ih);
     if (!demoPub){
-      updateObjects(camObjects, dets, currentLines);
+      updateObjects(camObjects, dets);
       if (now - lastPublishAt >= 90 ||
           (dets.length === 0 && lastNonEmptyAt > lastPublishAt)){
         if (publish(topicDet, {dir:"front", fov:currentFov, t:now,
-                               dets:dets, lines:currentLines}))
+                               dets:dets}))
           lastPublishAt = now;
       }
     }
@@ -1329,11 +1205,6 @@ function drawOverlay(preds, iw, ih){
   });
 }
 /* カメラなしでも確認側を試せるデモ送信 */
-var DEMO_LINES = [
-  {x1:-1.4, z1:2.5, x2:-1.4, z2:8}, {x1:1.4, z1:2.5, x2:1.4, z2:8},
-  {x1:-1.4, z1:8, x2:1.4, z2:8},
-  {x1:-4.2, z1:2.5, x2:-4.2, z2:8}, {x1:4.2, z1:2.5, x2:4.2, z2:8}
-];
 function startDemoPublish(){
   var t0 = Date.now();
   demoTimer = setInterval(function(){
@@ -1346,9 +1217,9 @@ function startDemoPublish(){
       {type:"bike", name:"自転車", score:81, bearing:26,
        dist:5.5 + Math.sin(t*0.9)*0.6, r:0.72}
     ];
-    updateObjects(camObjects, dets, DEMO_LINES);
+    updateObjects(camObjects, dets);
     publish(topicDet, {dir:"front", fov:currentFov, t:Date.now(),
-                       dets:dets, lines:DEMO_LINES});
+                       dets:dets});
   }, 180);
 }
 function stopDemoPublish(){ clearInterval(demoTimer); demoTimer = null; }
@@ -1438,7 +1309,7 @@ $("demoBtn").onclick = function(){
       var t = (Date.now()-t0)/1000;
       lastPeerAt = Date.now();
       peerInfo = {role:"cam", fov:106, ultra:true};
-      onDetections({dir:"front", fov:106, lines:DEMO_LINES, dets:[
+      onDetections({dir:"front", fov:106, dets:[
         {type:"car", name:"車", score:93, bearing:12, dist:8.5 + Math.sin(t*0.5)*1.2, r:1.05},
         {type:"bus", name:"バス", score:90, bearing:-20, dist:11 + Math.cos(t*0.35)*1.2, r:1.7},
         {type:"person", name:"人", score:87, bearing:Math.sin(t*0.6)*15,
@@ -1448,22 +1319,17 @@ $("demoBtn").onclick = function(){
       ]});
     }, 180);
   } else {
-    clearInterval(demoViewTimer); objects = []; objects.lines = [];
+    clearInterval(demoViewTimer); objects = [];
     viewFov = 64; peerInfo = null;
   }
 };
 
 /* 検出結果を丸の表示用に取り込むよ（確認側・撮影側で共通） */
-function updateObjects(arr, dets, lines){
+function updateObjects(arr, dets){
   var now = Date.now();
   dets = dets || [];
   if (!dets.length)
     arr.forEach(function(o){ o.seenAt = Math.min(o.seenAt, now - 900); });
-  arr.lines = (lines || []).slice(0, 12).map(function(l){
-    l = l || {};
-    return {x1:clamp(numOr(l.x1, 0), -16, 16), z1:clamp(numOr(l.z1, 0), -2, 24),
-            x2:clamp(numOr(l.x2, 0), -16, 16), z2:clamp(numOr(l.z2, 0), -2, 24)};
-  }).filter(function(l){ return Math.hypot(l.x2-l.x1, l.z2-l.z1) > 0.8; });
   var fresh = dets.slice(0, 24).map(function(d){
     d = d || {};
     var type = COLORS[d.type] ? d.type : "car";
@@ -1498,7 +1364,7 @@ function onDetections(data){
   lastDataAt = Date.now();
   $("waitMsg").classList.add("hidden");
   if (data.fov) viewFov = clamp(numOr(data.fov, 64), 45, 115);
-  updateObjects(objects, data.dets || [], data.lines || []);
+  updateObjects(objects, data.dets || []);
 }
 var lastHeaderAt = 0;
 function updateViewHeader(){
@@ -1511,7 +1377,7 @@ function updateViewHeader(){
     $("waitMsg").textContent = "撮影側を待ってるよ…確認 " + roomCheck;
 }
 function startViewSide(){
-  objects = []; objects.lines = []; lastDataAt = 0; viewFov = 64;
+  objects = []; lastDataAt = 0; viewFov = 64;
   ensureDrawLoop();
 }
 function stopViewSide(){
@@ -1640,25 +1506,6 @@ function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
   ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(wedge[2][0], wedge[2][1]); ctx.stroke();
   ctx.setLineDash([]);
 
-  /* 駐車場の白線（見える範囲の中だけ描くよ） */
-  if (arr.lines && arr.lines.length){
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(wedge[0][0], wedge[0][1]);
-    ctx.lineTo(wedge[1][0], wedge[1][1]);
-    ctx.lineTo(wedge[2][0], wedge[2][1]);
-    ctx.closePath(); ctx.clip();
-    ctx.strokeStyle = "rgba(255,255,255,.92)";
-    ctx.lineWidth = clamp(0.15 * s, 3, 9);
-    ctx.lineCap = "round";
-    arr.lines.forEach(function(l){
-      ctx.beginPath();
-      ctx.moveTo(cx + l.x1 * s, cy - l.z1 * s);
-      ctx.lineTo(cx + l.x2 * s, cy - l.z2 * s);
-      ctx.stroke();
-    });
-    ctx.restore();
-  }
   for (var i = arr.length - 1; i >= 0; i--)
     if (now - arr[i].seenAt >= 1200) arr.splice(i, 1);
   var nearest = 99;
