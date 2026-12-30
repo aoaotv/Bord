@@ -94,6 +94,9 @@
   #camModeCtl button{min-height:46px;border:2px solid var(--line);padding:10px 4px;
     font-size:15px;white-space:nowrap}
   #camModeCtl button.sel{border-color:var(--accent);background:#16222f;color:var(--text)}
+  #realBtn{width:100%;min-height:48px;margin-bottom:12px;border:2px solid var(--line);
+    font-size:16px;font-weight:800}
+  #realBtn.sel,#realBtnView.sel{border-color:#37d67a;background:#10241a;color:#7ee8ae}
   #camStages{display:grid;gap:12px;position:relative}
   /* 俯瞰だけの時も映像は裏で動かし続けるよ（検出が止まらないように） */
   .stage.offstage{position:absolute!important;width:2px;height:2px;min-height:0;
@@ -171,6 +174,7 @@
       <button id="camModeTop" type="button" class="sel">🛰️ 俯瞰</button>
       <button id="camModeBoth" type="button">📷＋🛰️ 両方</button>
     </div>
+    <button id="realBtn" type="button" aria-pressed="false">🚗 リアルモード OFF</button>
     <div id="camStages">
     <div class="stage offstage" id="camVideoStage">
       <video id="video" playsinline muted autoplay></video>
@@ -215,6 +219,7 @@
       <span class="pill" id="viewRoom"></span>
       <span class="pill" id="viewPeer">撮影側: まだいないよ</span>
       <span class="spacer"></span>
+      <button id="realBtnView" type="button" aria-pressed="false">🚗 リアル OFF</button>
       <button id="demoBtn" type="button">🧪 デモ</button>
       <button id="viewBack" type="button">← 戻る</button>
     </div>
@@ -1073,11 +1078,30 @@ function trackDets(dets){
         t.dist += (meas - t.dist) * 0.38;
       t.cx += (d.cx - t.cx) * 0.45;
       t.cy += (d.cy - t.cy) * 0.45;
+      /* 向きは地面の上の動きから推定するよ（0度=奥向き、90度=右向き） */
+      var brg = bearingOf(t.cx, currentFov) * Math.PI / 180;
+      var gx = Math.sin(brg) * t.dist, gz = Math.cos(brg) * t.dist;
+      if (t.px != null && now - t.ptime >= 300){
+        var dt = (now - t.ptime) / 1000;
+        var vx = (gx - t.px) / dt, vz = (gz - t.pz) / dt;
+        var speed = Math.hypot(vx, vz);
+        var thr = t.group === "vehicle" ? 0.9 : 0.35;
+        if (speed > thr && speed < 25){
+          var target = Math.atan2(vx, vz) * 180 / Math.PI;
+          var diff = ((target - t.heading + 540) % 360) - 180;
+          t.heading += diff * 0.4;
+          t.moving = true;
+        }
+        t.px = gx; t.pz = gz; t.ptime = now;
+      } else if (t.px == null){ t.px = gx; t.pz = gz; t.ptime = now; }
+      if (!t.moving && t.group === "vehicle" && d.asp > 1.7)
+        t.heading = t.cx < 0.5 ? 90 : -90;   /* 横向きに見える車だよ */
       t.bboxF = d.bboxF;
       t.score = t.score * 0.6 + d.score * 0.4;
       t.hits++; t.seenAt = now; t.matched = true;
     } else {
       t = {group:d.group, type:d.type, name:d.name, votes:{},
+           heading:180, moving:false, px:null, pz:null, ptime:now,
            cx:d.cx, cy:d.cy, bboxF:d.bboxF, dist:d.dist, r:d.r,
            score:d.score, hits:1, need:d.need, seenAt:now, matched:true};
       camTracks.push(t);
@@ -1101,6 +1125,7 @@ function trackDets(dets){
   });
   return out.map(function(t){
     return {type:t.type, name:t.name, score:Math.round(t.score),
+            heading:Math.round(t.heading),
             bearing:Math.round(bearingOf(t.cx, currentFov) * 10) / 10,
             dist:Math.round(t.dist * 10) / 10,
             r:Math.round(t.r * 100) / 100};
@@ -1164,7 +1189,7 @@ function detectLoop(gen){
       return {
         type:info.type, group:groupOf2(info.type), name:info.name,
         score:Math.round(p.score*100), need:info.need, r:info.r,
-        cx:x + w/2, cy:y + h/2, bboxF:[x, y, w, h],
+        cx:x + w/2, cy:y + h/2, bboxF:[x, y, w, h], asp:(w/Math.max(h,0.01))*aspect,
         dist:estimateDist(info, x, y, w, h, aspect)
       };
     });
@@ -1211,11 +1236,11 @@ function startDemoPublish(){
   demoTimer = setInterval(function(){
     var t = (Date.now()-t0)/1000;
     var dets = [
-      {type:"car", name:"車", score:92, bearing:Math.sin(t*0.4)*14,
+      {type:"car", name:"車", score:92, heading:Math.cos(t*0.4)*55, bearing:Math.sin(t*0.4)*14,
        dist:8 + Math.sin(t*0.7)*1.2, r:1.05},
-      {type:"person", name:"人", score:88, bearing:Math.cos(t*0.3)*18,
+      {type:"person", name:"人", score:88, heading:180+Math.sin(t*0.3)*40, bearing:Math.cos(t*0.3)*18,
        dist:5 + Math.cos(t*0.5)*0.8, r:0.42},
-      {type:"bike", name:"自転車", score:81, bearing:26,
+      {type:"bike", name:"自転車", score:81, heading:-35, bearing:26,
        dist:5.5 + Math.sin(t*0.9)*0.6, r:0.72}
     ];
     updateObjects(camObjects, dets);
@@ -1233,6 +1258,8 @@ var lastDataAt = 0, viewRaf = null, demoView = false, demoViewTimer = null;
 var viewFov = 64;
 var camObjects = [];   /* 撮影側の俯瞰表示用 */
 var camMode = "top";   /* "video" | "top" | "both" */
+var realMode = false;
+try{ realMode = localStorage.getItem("surroundRealMode") === "1"; }catch(e){}
 /* ---------- 地図みたいな拡大・縮小 ----------
    viewRange = 自分の車から画面の上まで何m見えるか（1.5〜24m） */
 var viewRange = 10, targetRange = 10;
@@ -1301,6 +1328,19 @@ function setCamMode(mode){
 $("camModeVideo").onclick = function(){ setCamMode("video"); };
 $("camModeTop").onclick = function(){ setCamMode("top"); };
 $("camModeBoth").onclick = function(){ setCamMode("both"); };
+function setRealMode(on){
+  realMode = !!on;
+  try{ localStorage.setItem("surroundRealMode", realMode ? "1" : "0"); }catch(e){}
+  $("realBtn").textContent = "🚗 リアルモード " + (realMode ? "ON" : "OFF");
+  $("realBtn").classList.toggle("sel", realMode);
+  $("realBtn").setAttribute("aria-pressed", realMode ? "true" : "false");
+  $("realBtnView").textContent = "🚗 リアル " + (realMode ? "ON" : "OFF");
+  $("realBtnView").classList.toggle("sel", realMode);
+  $("realBtnView").setAttribute("aria-pressed", realMode ? "true" : "false");
+}
+$("realBtn").onclick = function(){ setRealMode(!realMode); };
+$("realBtnView").onclick = function(){ setRealMode(!realMode); };
+setRealMode(realMode);
 $("demoBtn").onclick = function(){
   demoView = !demoView;
   $("demoBtn").textContent = demoView ? "🧪 デモ停止" : "🧪 デモ";
@@ -1311,11 +1351,11 @@ $("demoBtn").onclick = function(){
       lastPeerAt = Date.now();
       peerInfo = {role:"cam", fov:106, ultra:true};
       onDetections({dir:"front", fov:106, dets:[
-        {type:"car", name:"車", score:93, bearing:12, dist:8.5 + Math.sin(t*0.5)*1.2, r:1.05},
-        {type:"bus", name:"バス", score:90, bearing:-20, dist:11 + Math.cos(t*0.35)*1.2, r:1.7},
-        {type:"person", name:"人", score:87, bearing:Math.sin(t*0.6)*15,
+        {type:"car", name:"車", score:93, heading:25, bearing:12, dist:8.5 + Math.sin(t*0.5)*1.2, r:1.05},
+        {type:"bus", name:"バス", score:90, heading:-80, bearing:-20, dist:11 + Math.cos(t*0.35)*1.2, r:1.7},
+        {type:"person", name:"人", score:87, heading:180+Math.cos(t*0.6)*45, bearing:Math.sin(t*0.6)*15,
          dist:5.0 + Math.sin(t*0.8)*0.7, r:0.42},
-        {type:"bike", name:"自転車", score:82, bearing:30,
+        {type:"bike", name:"自転車", score:82, heading:40, bearing:30,
          dist:6.5 + Math.sin(t*0.7)*0.6, r:0.72}
       ]});
     }, 180);
@@ -1337,6 +1377,7 @@ function updateObjects(arr, dets){
     return {type:type,
             name:String(d.name || "もの").slice(0, 6),
             bearing:clamp(numOr(d.bearing, 0), -80, 80),
+            heading:clamp(numOr(d.heading, 180), -180, 180),
             dist:clamp(numOr(d.dist, 6), 0.9, 25),
             r:clamp(numOr(d.r, 0.8), 0.3, 2.0)};
   });
@@ -1350,12 +1391,13 @@ function updateObjects(arr, dets){
     });
     if (best && bestScore < 45){
       best.targetBearing = f.bearing; best.targetDist = f.dist;
+      best.targetHeading = f.heading;
       best.name = f.name; best.r = f.r;
       best.seenAt = now; best.matched = true;
     } else {
       arr.push({type:f.type, name:f.name, r:f.r,
-        bearing:f.bearing, dist:f.dist,
-        targetBearing:f.bearing, targetDist:f.dist,
+        bearing:f.bearing, dist:f.dist, heading:f.heading,
+        targetBearing:f.bearing, targetDist:f.dist, targetHeading:f.heading,
         seenAt:now, matched:true, born:now});
     }
   });
@@ -1397,6 +1439,22 @@ function roundRect(ctx,x,y,w,h,r){
    合わせて、読める大きさの範囲に収めるよ。色で種類が分かるよ */
 var viewW = 0;
 function drawOwnCar(ctx, cx, cy, s){
+  if (realMode){
+    var shrinkOwn = clamp(0.35 + viewRange * 0.065, 0.42, 1);
+    ctx.save(); ctx.translate(cx, cy);
+    drawRealVehicle(ctx, {type:"car"},
+      clamp(3.1*s*shrinkOwn, 52, 108), clamp(1.30*s*shrinkOwn, 28, 54),
+      "#e8edf2", "#8b95a1", "#ffffff");
+    ctx.restore();
+    ctx.save();
+    ctx.font = "bold 12px sans-serif";
+    ctx.fillStyle = "rgba(10,14,20,.78)";
+    roundRect(ctx, cx - 24, cy + clamp(1.7*s*shrinkOwn, 34, 66), 48, 20, 10); ctx.fill();
+    ctx.fillStyle = "#eef0f3"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("自分", cx, cy + clamp(1.7*s*shrinkOwn, 34, 66) + 10);
+    ctx.restore();
+    return;
+  }
   var r = clamp(1.0 * s, 28, 52) * clamp(0.55 + viewRange * 0.045, 0.62, 1);
   ctx.save();
   ctx.fillStyle = "rgba(0,0,0,.4)";
@@ -1410,12 +1468,178 @@ function drawOwnCar(ctx, cx, cy, s){
   ctx.fillText("自分", cx, cy + 1);
   ctx.restore();
 }
+
+/* ---------- リアルモード: 形と向きを3Dっぽく描くよ ----------
+   向きは動きから推定した heading（0度=奥向き）で回すよ。
+   高さの分だけ影と側面をずらして、立体っぽく見せるよ */
+function drawRealVehicle(ctx, o, len, wid, base, dark, light){
+  var hgt = len * 0.14;
+  /* 影と側面（高さ） */
+  ctx.fillStyle = "rgba(0,0,0,.45)";
+  roundRect(ctx, -wid/2+3, -len/2+hgt+4, wid, len, wid*0.24); ctx.fill();
+  ctx.fillStyle = dark;
+  roundRect(ctx, -wid/2, -len/2+hgt, wid, len, wid*0.24); ctx.fill();
+  /* 車体（上面） */
+  var grad = ctx.createLinearGradient(-wid/2, 0, wid/2, 0);
+  grad.addColorStop(0, dark); grad.addColorStop(0.35, light);
+  grad.addColorStop(0.65, base); grad.addColorStop(1, dark);
+  ctx.fillStyle = grad;
+  roundRect(ctx, -wid/2, -len/2, wid, len, wid*0.24); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 1.6; ctx.stroke();
+  /* タイヤ */
+  ctx.fillStyle = "#101114";
+  [[-1,-0.32],[1,-0.32],[-1,0.32],[1,0.32]].forEach(function(w){
+    roundRect(ctx, w[0]*wid/2 - wid*0.07, w[1]*len - len*0.09,
+              wid*0.14, len*0.18, 3); ctx.fill();
+  });
+  /* キャビンと窓 */
+  var cabY = o.type === "bus" || o.type === "truck" ? -len*0.30 : -len*0.06;
+  var cabL = o.type === "bus" ? len*0.52 : o.type === "truck" ? len*0.30 : len*0.42;
+  ctx.fillStyle = "rgba(18,28,40,.92)";
+  roundRect(ctx, -wid*0.40, cabY - cabL/2, wid*0.80, cabL, wid*0.16); ctx.fill();
+  ctx.fillStyle = "rgba(150,205,255,.55)";
+  roundRect(ctx, -wid*0.40, cabY - cabL/2, wid*0.80, cabL*0.20, wid*0.12); ctx.fill();
+  if (o.type === "truck"){
+    ctx.fillStyle = "rgba(255,255,255,.82)";
+    roundRect(ctx, -wid*0.44, len*0.02, wid*0.88, len*0.42, 4); ctx.fill();
+  }
+  if (o.type === "bus"){
+    ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 1.4;
+    for (var i = 1; i < 4; i++){
+      ctx.beginPath();
+      ctx.moveTo(-wid*0.40, cabY - cabL/2 + cabL*i/4);
+      ctx.lineTo(wid*0.40, cabY - cabL/2 + cabL*i/4); ctx.stroke();
+    }
+  }
+  /* ヘッドライト（前）とテールランプ（後ろ）で向きが分かるよ */
+  ctx.fillStyle = "#fff6c8";
+  [-0.32, 0.32].forEach(function(fx){
+    ctx.beginPath(); ctx.arc(fx*wid, -len/2 + len*0.045, wid*0.09, 0, 7); ctx.fill();
+  });
+  ctx.fillStyle = "#ff4040";
+  [-0.32, 0.32].forEach(function(fx){
+    roundRect(ctx, fx*wid - wid*0.09, len/2 - len*0.055, wid*0.18, len*0.035, 2); ctx.fill();
+  });
+}
+function drawRealPerson(ctx, o, u, now){
+  var step = Math.sin(now / 160) * u * 0.16;
+  ctx.fillStyle = "rgba(0,0,0,.45)";
+  ctx.beginPath(); ctx.ellipse(3, u*0.55, u*0.62, u*0.30, 0, 0, 7); ctx.fill();
+  /* 脚（歩く動きつき） */
+  ctx.strokeStyle = "#26324a"; ctx.lineWidth = u*0.30; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(-u*0.22, u*0.18); ctx.lineTo(-u*0.28, u*0.72 + step); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(u*0.22, u*0.18); ctx.lineTo(u*0.28, u*0.72 - step); ctx.stroke();
+  /* 腕 */
+  ctx.strokeStyle = "#2e9e62"; ctx.lineWidth = u*0.24;
+  ctx.beginPath(); ctx.moveTo(-u*0.48, -u*0.28); ctx.lineTo(-u*0.66, u*0.28 - step); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(u*0.48, -u*0.28); ctx.lineTo(u*0.66, u*0.28 + step); ctx.stroke();
+  /* 胴体 */
+  var grad = ctx.createLinearGradient(-u*0.55, 0, u*0.55, 0);
+  grad.addColorStop(0, "#1f7a4a"); grad.addColorStop(0.5, "#4fe39a"); grad.addColorStop(1, "#1f7a4a");
+  ctx.fillStyle = grad;
+  roundRect(ctx, -u*0.55, -u*0.52, u*1.1, u*0.95, u*0.38); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 1.4; ctx.stroke();
+  /* 頭（髪と顔の向き） */
+  ctx.fillStyle = "#f2c79b";
+  ctx.beginPath(); ctx.arc(0, -u*0.52, u*0.40, 0, 7); ctx.fill();
+  ctx.fillStyle = "#33302c";
+  ctx.beginPath(); ctx.arc(0, -u*0.52, u*0.40, 0, Math.PI); ctx.fill();
+  ctx.fillStyle = "#f2c79b";
+  ctx.beginPath(); ctx.arc(0, -u*0.88, u*0.13, 0, 7); ctx.fill();
+}
+function drawRealBike(ctx, o, len, wid, now){
+  ctx.fillStyle = "rgba(0,0,0,.45)";
+  ctx.beginPath(); ctx.ellipse(3, len*0.18, wid*0.55, len*0.52, 0, 0, 7); ctx.fill();
+  /* 車輪とフレーム */
+  ctx.strokeStyle = "#14161a"; ctx.lineWidth = Math.max(3, wid*0.16);
+  [-0.38, 0.38].forEach(function(fy){
+    ctx.beginPath(); ctx.ellipse(0, fy*len, wid*0.16, len*0.16, 0, 0, 7); ctx.stroke();
+  });
+  ctx.strokeStyle = "#ff7ab6"; ctx.lineWidth = Math.max(2.5, wid*0.12); ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(0, -len*0.38); ctx.lineTo(0, len*0.05);
+  ctx.lineTo(0, len*0.38); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-wid*0.42, -len*0.34); ctx.lineTo(wid*0.42, -len*0.34); ctx.stroke();
+  /* 乗ってる人 */
+  ctx.fillStyle = "#c94f86";
+  roundRect(ctx, -wid*0.34, -len*0.16, wid*0.68, len*0.34, wid*0.24); ctx.fill();
+  ctx.fillStyle = "#f2c79b";
+  ctx.beginPath(); ctx.arc(0, -len*0.24, wid*0.30, 0, 7); ctx.fill();
+  ctx.fillStyle = "#33302c";
+  ctx.beginPath(); ctx.arc(0, -len*0.24, wid*0.30, 0, Math.PI); ctx.fill();
+}
+function drawRealDog(ctx, o, len, wid, now){
+  var wag = Math.sin(now / 90) * wid * 0.25;
+  ctx.fillStyle = "rgba(0,0,0,.45)";
+  ctx.beginPath(); ctx.ellipse(3, len*0.20, wid*0.60, len*0.50, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = "#8a5a33"; ctx.lineWidth = wid*0.20; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(0, len*0.42); ctx.quadraticCurveTo(wag, len*0.62, wag*1.4, len*0.78); ctx.stroke();
+  var grad = ctx.createLinearGradient(-wid/2, 0, wid/2, 0);
+  grad.addColorStop(0, "#8a5a33"); grad.addColorStop(0.5, "#c98d54"); grad.addColorStop(1, "#8a5a33");
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.ellipse(0, 0, wid*0.50, len*0.46, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = "#c98d54";
+  ctx.beginPath(); ctx.arc(0, -len*0.48, wid*0.38, 0, 7); ctx.fill();
+  ctx.fillStyle = "#6e4525";
+  [-1,1].forEach(function(sd){
+    ctx.beginPath(); ctx.ellipse(sd*wid*0.36, -len*0.50, wid*0.16, wid*0.28, sd*0.4, 0, 7); ctx.fill();
+  });
+  ctx.fillStyle = "#2b2119";
+  ctx.beginPath(); ctx.arc(0, -len*0.80, wid*0.13, 0, 7); ctx.fill();
+}
+function drawRealObject(ctx, o, x, y, s, now, shrink, pop){
+  var diff = ((o.targetHeading - o.heading + 540) % 360) - 180;
+  o.heading += diff * 0.15;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(o.heading * Math.PI / 180);
+  ctx.scale(pop, pop);
+  var unit = s * shrink;
+  if (o.type === "person" && o.name === "犬"){
+    drawRealDog(ctx, o, clamp(0.95*unit, 30, 74), clamp(0.42*unit, 16, 36), now);
+  } else if (o.type === "person"){
+    drawRealPerson(ctx, o, clamp(0.52*unit, 17, 40), now);
+  } else if (o.type === "bike"){
+    drawRealBike(ctx, o, clamp(1.9*unit, 40, 96), clamp(0.62*unit, 20, 44), now);
+  } else if (o.type === "bus"){
+    drawRealVehicle(ctx, o, clamp(5.6*unit, 74, 150), clamp(1.55*unit, 34, 68),
+                    "#e79a12", "#8a5c08", "#ffc65c");
+  } else if (o.type === "truck"){
+    drawRealVehicle(ctx, o, clamp(4.8*unit, 66, 132), clamp(1.45*unit, 32, 62),
+                    "#8f6fe8", "#553a96", "#c3aaff");
+  } else {
+    drawRealVehicle(ctx, o, clamp(3.1*unit, 52, 108), clamp(1.30*unit, 28, 54),
+                    "#3d8fe8", "#1d4e82", "#8fc6ff");
+  }
+  ctx.restore();
+  /* 名前は形の下に小さく出すよ */
+  ctx.save();
+  ctx.font = "bold 12px sans-serif";
+  var tw = ctx.measureText(o.name).width;
+  ctx.fillStyle = "rgba(10,14,20,.78)";
+  roundRect(ctx, x - tw/2 - 7, y + clamp(1.15*unit, 26, 62), tw + 14, 20, 10); ctx.fill();
+  ctx.fillStyle = "#eef0f3"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(o.name, x, y + clamp(1.15*unit, 26, 62) + 10);
+  ctx.restore();
+}
 function drawObject(ctx, o, x, y, s, now){
   var alpha = clamp(1 - (now - o.seenAt) / 1200, 0, 1);
   var pop = 0.85 + 0.15 * clamp((now - (o.born || now)) / 220, 0, 1);
   /* 拡大した時は、ものの表示を小さくするよ */
   var shrink = clamp(0.35 + viewRange * 0.065, 0.42, 1);
   var r = clamp((o.r || 0.8) * s * shrink, 25 * shrink, 56 * shrink) * pop;
+  if (realMode){
+    ctx.save(); ctx.globalAlpha = alpha;
+    if (o.dist < 4){
+      ctx.strokeStyle = o.dist < 2.5 ? "#ff5252" : "#ffb020";
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.ellipse(x, y, r*1.25, r*1.55, 0, 0, 7); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.save(); ctx.globalAlpha = alpha;
+    drawRealObject(ctx, o, x, y, s, now, shrink, pop);
+    ctx.restore();
+    return;
+  }
   ctx.save(); ctx.globalAlpha = alpha;
   ctx.fillStyle = "rgba(0,0,0,.35)";
   ctx.beginPath(); ctx.arc(x + 2, y + 3, r, 0, 7); ctx.fill();
