@@ -1454,7 +1454,7 @@ function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
   var cy = H * clamp(0.60 + (viewRange - 5) * 0.008, 0.60, 0.70);
   var s = Math.max(6, Math.min((cy - 34) / viewRange, W / (viewRange * 1.6)));
   var halfFov = (fov || 72) * Math.PI/360;
-  var ox = cx, oy = cy - 2.3*s;
+  var ox = cx, oy = cy;  /* 見える範囲は自分のとこから広がるよ */
   var L = Math.hypot(W, H) * 1.6;
   var wedge = [[ox, oy],
     [ox - Math.sin(halfFov)*L, oy - Math.cos(halfFov)*L],
