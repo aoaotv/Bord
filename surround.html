@@ -10,7 +10,7 @@
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   :root{
     --bg:#101114;--panel:#1a1c20;--panel2:#22252b;--line:#33373f;
-    --text:#f2f3f5;--sub:#a7adb8;--accent:#4da3ff;--ok:#3ddc84;--warn:#ffb020;--bad:#ff5252;
+    --text:#f2f3f5;--sub:#a7adb8;--accent:#f2f2f2;--ok:#f2f2f2;--warn:#cccccc;--bad:#ff5252;
   }
   html,body{margin:0;background:var(--bg);color:var(--text);
     font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
@@ -96,7 +96,7 @@
   #camModeCtl button.sel{border-color:var(--accent);background:#16222f;color:var(--text)}
   #realBtn{width:100%;min-height:48px;margin-bottom:12px;border:2px solid var(--line);
     font-size:16px;font-weight:800}
-  #realBtn.sel,#realBtnView.sel{border-color:#37d67a;background:#10241a;color:#7ee8ae}
+  #realBtn.sel,#realBtnView.sel{border-color:#ffffff;background:#2a2a2a;color:#ffffff}
   #camStages{display:grid;gap:12px;position:relative}
   /* 俯瞰だけの時も映像は裏で動かし続けるよ（検出が止まらないように） */
   .stage.offstage{position:absolute!important;width:2px;height:2px;min-height:0;
@@ -352,7 +352,7 @@ var LABEL_MAP = {
 };
 var NAME_INFO = {};
 Object.keys(LABEL_MAP).forEach(function(k){ NAME_INFO[LABEL_MAP[k].name] = LABEL_MAP[k]; });
-var COLORS = {person:"#37d67a", car:"#4da3ff", truck:"#b388ff", bus:"#ffb020", bike:"#ff7ab6"};
+var COLORS = {person:"#f2f2f2", car:"#f2f2f2", truck:"#f2f2f2", bus:"#f2f2f2", bike:"#f2f2f2"};
 function numOr(v, fallback){
   var n = Number(v);
   return isFinite(n) ? n : fallback;
@@ -1486,7 +1486,7 @@ function drawOwnCar(ctx, cx, cy, s){
   ctx.fillStyle = "rgba(0,0,0,.4)";
   ctx.beginPath(); ctx.arc(cx + 2, cy + 3, r, 0, 7); ctx.fill();
   ctx.fillStyle = "#eef0f3";
-  ctx.strokeStyle = "#4da3ff"; ctx.lineWidth = 4;
+  ctx.strokeStyle = "#888888"; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill(); ctx.stroke();
   ctx.fillStyle = "#16222f";
   ctx.font = "bold " + Math.round(r * 0.62) + "px sans-serif";
@@ -1538,11 +1538,11 @@ function drawRealVehicle(ctx, o, len, wid, base, dark, light){
     }
   }
   /* ヘッドライト（前）とテールランプ（後ろ）で向きが分かるよ */
-  ctx.fillStyle = "#fff6c8";
+  ctx.fillStyle = "#ffffff";
   [-0.32, 0.32].forEach(function(fx){
     ctx.beginPath(); ctx.arc(fx*wid, -len/2 + len*0.045, wid*0.09, 0, 7); ctx.fill();
   });
-  ctx.fillStyle = "#ff4040";
+  ctx.fillStyle = "#555555";
   [-0.32, 0.32].forEach(function(fx){
     roundRect(ctx, fx*wid - wid*0.09, len/2 - len*0.055, wid*0.18, len*0.035, 2); ctx.fill();
   });
@@ -1552,25 +1552,25 @@ function drawRealPerson(ctx, o, u, now){
   ctx.fillStyle = "rgba(0,0,0,.45)";
   ctx.beginPath(); ctx.ellipse(3, u*0.55, u*0.62, u*0.30, 0, 0, 7); ctx.fill();
   /* 脚（歩く動きつき） */
-  ctx.strokeStyle = "#26324a"; ctx.lineWidth = u*0.30; ctx.lineCap = "round";
+  ctx.strokeStyle = "#555555"; ctx.lineWidth = u*0.30; ctx.lineCap = "round";
   ctx.beginPath(); ctx.moveTo(-u*0.22, u*0.18); ctx.lineTo(-u*0.28, u*0.72 + step); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(u*0.22, u*0.18); ctx.lineTo(u*0.28, u*0.72 - step); ctx.stroke();
   /* 腕 */
-  ctx.strokeStyle = "#2e9e62"; ctx.lineWidth = u*0.24;
+  ctx.strokeStyle = "#aaaaaa"; ctx.lineWidth = u*0.24;
   ctx.beginPath(); ctx.moveTo(-u*0.48, -u*0.28); ctx.lineTo(-u*0.66, u*0.28 - step); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(u*0.48, -u*0.28); ctx.lineTo(u*0.66, u*0.28 + step); ctx.stroke();
   /* 胴体 */
   var grad = ctx.createLinearGradient(-u*0.55, 0, u*0.55, 0);
-  grad.addColorStop(0, "#1f7a4a"); grad.addColorStop(0.5, "#4fe39a"); grad.addColorStop(1, "#1f7a4a");
+  grad.addColorStop(0, "#888888"); grad.addColorStop(0.5, "#f2f2f2"); grad.addColorStop(1, "#888888");
   ctx.fillStyle = grad;
   roundRect(ctx, -u*0.55, -u*0.52, u*1.1, u*0.95, u*0.38); ctx.fill();
   ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 1.4; ctx.stroke();
   /* 頭（髪と顔の向き） */
-  ctx.fillStyle = "#f2c79b";
+  ctx.fillStyle = "#e8e8e8";
   ctx.beginPath(); ctx.arc(0, -u*0.52, u*0.40, 0, 7); ctx.fill();
   ctx.fillStyle = "#33302c";
   ctx.beginPath(); ctx.arc(0, -u*0.52, u*0.40, 0, Math.PI); ctx.fill();
-  ctx.fillStyle = "#f2c79b";
+  ctx.fillStyle = "#e8e8e8";
   ctx.beginPath(); ctx.arc(0, -u*0.88, u*0.13, 0, 7); ctx.fill();
 }
 function drawRealBike(ctx, o, len, wid, now){
@@ -1581,14 +1581,14 @@ function drawRealBike(ctx, o, len, wid, now){
   [-0.38, 0.38].forEach(function(fy){
     ctx.beginPath(); ctx.ellipse(0, fy*len, wid*0.16, len*0.16, 0, 0, 7); ctx.stroke();
   });
-  ctx.strokeStyle = "#ff7ab6"; ctx.lineWidth = Math.max(2.5, wid*0.12); ctx.lineCap = "round";
+  ctx.strokeStyle = "#cccccc"; ctx.lineWidth = Math.max(2.5, wid*0.12); ctx.lineCap = "round";
   ctx.beginPath(); ctx.moveTo(0, -len*0.38); ctx.lineTo(0, len*0.05);
   ctx.lineTo(0, len*0.38); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(-wid*0.42, -len*0.34); ctx.lineTo(wid*0.42, -len*0.34); ctx.stroke();
   /* 乗ってる人 */
-  ctx.fillStyle = "#c94f86";
+  ctx.fillStyle = "#aaaaaa";
   roundRect(ctx, -wid*0.34, -len*0.16, wid*0.68, len*0.34, wid*0.24); ctx.fill();
-  ctx.fillStyle = "#f2c79b";
+  ctx.fillStyle = "#e8e8e8";
   ctx.beginPath(); ctx.arc(0, -len*0.24, wid*0.30, 0, 7); ctx.fill();
   ctx.fillStyle = "#33302c";
   ctx.beginPath(); ctx.arc(0, -len*0.24, wid*0.30, 0, Math.PI); ctx.fill();
@@ -1597,15 +1597,15 @@ function drawRealDog(ctx, o, len, wid, now){
   var wag = Math.sin(now / 90) * wid * 0.25;
   ctx.fillStyle = "rgba(0,0,0,.45)";
   ctx.beginPath(); ctx.ellipse(3, len*0.20, wid*0.60, len*0.50, 0, 0, 7); ctx.fill();
-  ctx.strokeStyle = "#8a5a33"; ctx.lineWidth = wid*0.20; ctx.lineCap = "round";
+  ctx.strokeStyle = "#888888"; ctx.lineWidth = wid*0.20; ctx.lineCap = "round";
   ctx.beginPath(); ctx.moveTo(0, len*0.42); ctx.quadraticCurveTo(wag, len*0.62, wag*1.4, len*0.78); ctx.stroke();
   var grad = ctx.createLinearGradient(-wid/2, 0, wid/2, 0);
-  grad.addColorStop(0, "#8a5a33"); grad.addColorStop(0.5, "#c98d54"); grad.addColorStop(1, "#8a5a33");
+  grad.addColorStop(0, "#888888"); grad.addColorStop(0.5, "#e8e8e8"); grad.addColorStop(1, "#888888");
   ctx.fillStyle = grad;
   ctx.beginPath(); ctx.ellipse(0, 0, wid*0.50, len*0.46, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = "#c98d54";
+  ctx.fillStyle = "#e8e8e8";
   ctx.beginPath(); ctx.arc(0, -len*0.48, wid*0.38, 0, 7); ctx.fill();
-  ctx.fillStyle = "#6e4525";
+  ctx.fillStyle = "#666666";
   [-1,1].forEach(function(sd){
     ctx.beginPath(); ctx.ellipse(sd*wid*0.36, -len*0.50, wid*0.16, wid*0.28, sd*0.4, 0, 7); ctx.fill();
   });
@@ -1628,13 +1628,13 @@ function drawRealObject(ctx, o, x, y, s, now, shrink, pop){
     drawRealBike(ctx, o, clamp(1.9*unit, 40, 96), clamp(0.62*unit, 20, 44), now);
   } else if (o.type === "bus"){
     drawRealVehicle(ctx, o, clamp(5.6*unit, 74, 150), clamp(1.55*unit, 34, 68),
-                    "#e79a12", "#8a5c08", "#ffc65c");
+                    "#d9d9d9", "#777777", "#ffffff");
   } else if (o.type === "truck"){
     drawRealVehicle(ctx, o, clamp(4.8*unit, 66, 132), clamp(1.45*unit, 32, 62),
-                    "#8f6fe8", "#553a96", "#c3aaff");
+                    "#d9d9d9", "#777777", "#ffffff");
   } else {
     drawRealVehicle(ctx, o, clamp(3.1*unit, 52, 108), clamp(1.30*unit, 28, 54),
-                    "#3d8fe8", "#1d4e82", "#8fc6ff");
+                    "#d9d9d9", "#777777", "#ffffff");
   }
   ctx.restore();
   /* 名前は形の下に小さく出すよ */
@@ -1656,7 +1656,7 @@ function drawObject(ctx, o, x, y, s, now){
   if (realMode){
     ctx.save(); ctx.globalAlpha = alpha;
     if (o.dist < 4){
-      ctx.strokeStyle = o.dist < 2.5 ? "#ff5252" : "#ffb020";
+      ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 4;
       ctx.beginPath(); ctx.ellipse(x, y, r*1.25, r*1.55, 0, 0, 7); ctx.stroke();
     }
@@ -1671,7 +1671,7 @@ function drawObject(ctx, o, x, y, s, now){
   ctx.beginPath(); ctx.arc(x + 2, y + 3, r, 0, 7); ctx.fill();
   /* 近いものは外側の輪で分かるよ */
   if (o.dist < 4){
-    ctx.strokeStyle = o.dist < 2.5 ? "#ff5252" : "#ffb020";
+    ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = 5;
     ctx.beginPath(); ctx.arc(x, y, r + 6, 0, 7); ctx.stroke();
   }
@@ -1774,7 +1774,7 @@ function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
 
   drawOwnCar(ctx, cx, cy, s);
   var ay = cy - clamp(1.0*s, 28, 52) - 14;
-  ctx.fillStyle = "#4da3ff";
+  ctx.fillStyle = "#ffffff";
   ctx.beginPath();
   ctx.moveTo(cx, ay - 9); ctx.lineTo(cx - 7, ay + 5); ctx.lineTo(cx + 7, ay + 5);
   ctx.closePath(); ctx.fill();

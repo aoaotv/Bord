@@ -18,7 +18,7 @@
     background:linear-gradient(rgba(0,0,0,.55),transparent);z-index:5}
   .pill{background:rgba(16,18,22,.78);border:1px solid rgba(255,255,255,.22);
     border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700}
-  .pill.good{border-color:#37d67a;color:#7ee8ae}
+  .pill.good{border-color:#ffffff;color:#ffffff}
   .pill.bad{border-color:#ff5252;color:#ff9a9a}
   #panel{position:absolute;left:0;right:0;bottom:0;z-index:5;
     padding:8px 10px calc(10px + env(safe-area-inset-bottom));
@@ -41,8 +41,8 @@
     gap:14px;padding:24px;text-align:center}
   #startScreen h1{font-size:22px;margin:0}
   #startScreen p{margin:0;color:#b9bec7;line-height:1.7;font-size:14px;max-width:420px}
-  #startBtn{background:#1d7a4a;border-color:#37d67a;font-size:18px;padding:16px 30px;border-radius:16px}
-  #startMsg{color:#ffb020;font-weight:700;min-height:20px;font-size:13px}
+  #startBtn{background:#f2f2f2;border-color:#ffffff;color:#101114;font-size:18px;padding:16px 30px;border-radius:16px}
+  #startMsg{color:#ffffff;font-weight:700;min-height:20px;font-size:13px}
   .hidden{display:none!important}
 </style>
 </head>
@@ -99,14 +99,14 @@ function median(arr){
 
 /* 検出する種類と、大きさから距離を出すための実寸（高さm） */
 var LABELS = {
-  person:{name:"人", h:1.65, color:"#37d67a"},
-  car:{name:"車", h:1.5, color:"#4da3ff"},
-  truck:{name:"トラック", h:3.0, color:"#b18cff"},
-  bus:{name:"バス", h:3.1, color:"#ffb020"},
-  bicycle:{name:"自転車", h:1.1, color:"#ff7ab6"},
-  motorcycle:{name:"バイク", h:1.2, color:"#ff7ab6"},
-  dog:{name:"犬", h:0.55, color:"#c98d54"},
-  cat:{name:"猫", h:0.35, color:"#c98d54"}
+  person:{name:"人", h:1.65, color:"#ffffff"},
+  car:{name:"車", h:1.5, color:"#ffffff"},
+  truck:{name:"トラック", h:3.0, color:"#ffffff"},
+  bus:{name:"バス", h:3.1, color:"#ffffff"},
+  bicycle:{name:"自転車", h:1.1, color:"#ffffff"},
+  motorcycle:{name:"バイク", h:1.2, color:"#ffffff"},
+  dog:{name:"犬", h:0.55, color:"#ffffff"},
+  cat:{name:"猫", h:0.35, color:"#ffffff"}
 };
 
 var model = null, started = false, slamMode = false, fallbackMode = false;
@@ -452,40 +452,31 @@ function drawWalls(ctx, W, H){
       project({x:sg.p1.x, y:sg.topY, z:sg.p1.z})
     ];
     if (corners.some(function(c){ return !c; })) return;
+    /* 壁は白い線だけで表示するよ */
     ctx.save();
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.5; ctx.lineJoin = "round";
     ctx.beginPath();
     corners.forEach(function(c, i){
       if (i === 0) ctx.moveTo(c.x * W, c.y * H);
       else ctx.lineTo(c.x * W, c.y * H);
     });
-    ctx.closePath();
-    ctx.fillStyle = "rgba(255,140,0,.20)";
-    ctx.fill();
-    ctx.clip();
-    /* 斜線で壁っぽくするよ */
-    ctx.strokeStyle = "rgba(255,140,0,.45)"; ctx.lineWidth = 2;
-    var minX = Math.min.apply(null, corners.map(function(c){ return c.x*W; })) - H;
-    var maxX = Math.max.apply(null, corners.map(function(c){ return c.x*W; })) + H;
-    for (var lx = minX; lx < maxX; lx += 26){
-      ctx.beginPath(); ctx.moveTo(lx, H); ctx.lineTo(lx + H, 0); ctx.stroke();
-    }
+    ctx.closePath(); ctx.stroke();
+    /* 壁の下の線は少し太くするよ */
+    ctx.lineWidth = 4.5; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(corners[0].x * W, corners[0].y * H);
+    ctx.lineTo(corners[1].x * W, corners[1].y * H);
+    ctx.stroke();
     ctx.restore();
     ctx.save();
-    ctx.beginPath();
-    corners.forEach(function(c, i){
-      if (i === 0) ctx.moveTo(c.x * W, c.y * H);
-      else ctx.lineTo(c.x * W, c.y * H);
-    });
-    ctx.closePath();
-    ctx.strokeStyle = "#ff8c00"; ctx.lineWidth = 3; ctx.stroke();
     var mx = (corners[2].x + corners[3].x)/2 * W;
     var my = Math.min(corners[2].y, corners[3].y) * H;
-    var label = "🧱 壁 " + sg.dist.toFixed(1) + "m";
+    var label = "壁 " + sg.dist.toFixed(1) + "m";
     ctx.font = "bold 13px sans-serif";
     var tw = ctx.measureText(label).width;
     ctx.fillStyle = "rgba(10,14,20,.85)";
     ctx.fillRect(mx - tw/2 - 7, Math.max(2, my - 26), tw + 14, 22);
-    ctx.fillStyle = "#ffb35c"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(label, mx, Math.max(2, my - 26) + 11);
     ctx.restore();
   });
@@ -557,7 +548,7 @@ function drawOverlay(){
       var tw2 = ctx.measureText(txt).width;
       ctx.fillStyle = "rgba(10,14,20,.85)";
       ctx.fillRect(mx - tw2/2 - 7, my + 18, tw2 + 14, 22);
-      ctx.fillStyle = "#7ee8ae"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(txt, mx, my + 29);
     }
     ctx.restore();
@@ -594,7 +585,7 @@ function drawMinimap(){
       return [cx + rx * s, cy + rz * s];
     }
     var a = toMap(sg.p1), b = toMap(sg.p2);
-    ctx.strokeStyle = "#ff8c00"; ctx.lineWidth = 9; ctx.lineCap = "round";
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 6; ctx.lineCap = "round";
     ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
   });
   tracks.forEach(function(t){
@@ -621,7 +612,7 @@ function drawMinimap(){
   });
   ctx.fillStyle = "#eef0f3";
   ctx.beginPath(); ctx.arc(cx, cy, 12, 0, 7); ctx.fill();
-  ctx.strokeStyle = "#4da3ff"; ctx.lineWidth = 3; ctx.stroke();
+  ctx.strokeStyle = "#888888"; ctx.lineWidth = 3; ctx.stroke();
   ctx.fillStyle = "#16222f"; ctx.font = "bold 13px sans-serif";
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillText("自", cx, cy + 1);
