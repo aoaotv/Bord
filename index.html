@@ -30,7 +30,7 @@ input[type=file]{display:none}
 <body>
 <main>
 <h1>このサイトを開きましたね。1月1日が終わるまで、ここで会話しましょう。 あお</h1>
-<p class="note">名前は任意だよ！個人情報は書かないでね！履歴はこの画面を開いている間だけだよ！</p>
+<p class="note">名前は任意だよ！個人情報は書かないでね！履歴は残るよ！</p>
 <p id="status">接続中…</p>
 <div id="log"></div>
 </main>
@@ -47,95 +47,73 @@ input[type=file]{display:none}
 </div>
 </div>
 </form>
-<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 (function(){
 "use strict";
-var TOPIC="sinzo-newyear-2027-ao/chat-v1";
-var BROKERS=["wss://broker.emqx.io:8084/mqtt","wss://broker.hivemq.com:8884/mqtt","wss://test.mosquitto.org:8081/mqtt"];
+var PROJECT="sinzobord", COLLECTION="newyear2027";
+var API_KEY="AIzaSyBX1ytdufTmbCtNiyLxrpzrreYwsgNNhRA";
+var BASE="https://firestore.googleapis.com/v1/projects/"+PROJECT+"/databases/(default)/documents/"+COLLECTION;
 var MAX_TEXT=500, MAX_IMAGE_CHARS=220000;
 var log=document.getElementById("log"), statusEl=document.getElementById("status");
 var nameEl=document.getElementById("name"), textEl=document.getElementById("text"), photoEl=document.getElementById("photo");
-var myId=Math.random().toString(36).slice(2)+Date.now().toString(36);
-var seen={}, clients=[], connected=0, lastSend=0;
-
-function setStatus(){
-  statusEl.textContent = connected>0 ? "つながったよ！メッセージと画像を送れるよ！" : "接続中…";
-}
-function addMessage(m, mine){
-  if(!m || typeof m!=="object" || !m.id || seen[m.id]) return;
-  seen[m.id]=1;
-  var box=document.createElement("div"); box.className="msg"+(mine?" me":"");
+var seen={}, lastSend=0, firstLoad=true;
+function setStatus(ok){ statusEl.textContent=ok?"つながったよ！履歴も残るよ！":"接続中…"; }
+function addMessage(m){
+  if(!m||!m.id||seen[m.id])return; seen[m.id]=1;
+  var box=document.createElement("div"); box.className="msg";
   var meta=document.createElement("div"); meta.className="meta";
-  var who=(typeof m.name==="string" && m.name.trim()) ? m.name.trim().slice(0,20) : "名なし";
-  var when=m.t ? new Date(m.t) : new Date();
-  meta.textContent=who+" ・ "+when.toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"});
+  var who=(m.name&&m.name.trim())?m.name.trim().slice(0,20):"名なし";
+  meta.textContent=who+" ・ "+new Date(m.t||Date.now()).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
   box.appendChild(meta);
-  if(typeof m.text==="string" && m.text){
-    var t=document.createElement("div"); t.className="text"; t.textContent=m.text.slice(0,MAX_TEXT); box.appendChild(t);
-  }
-  if(typeof m.image==="string" && m.image.indexOf("data:image/")===0 && m.image.length<=MAX_IMAGE_CHARS){
-    var img=document.createElement("img"); img.alt="送られた画像"; img.src=m.image; box.appendChild(img);
-  }
+  if(m.text){var t=document.createElement("div");t.className="text";t.textContent=m.text.slice(0,MAX_TEXT);box.appendChild(t);}
+  if(m.image&&m.image.indexOf("data:image/")===0&&m.image.length<=MAX_IMAGE_CHARS){var img=document.createElement("img");img.alt="送られた画像";img.src=m.image;box.appendChild(img);}
   log.appendChild(box);
-  window.scrollTo(0,document.body.scrollHeight);
+  if(!firstLoad)window.scrollTo(0,document.body.scrollHeight);
 }
-function publish(m){
-  var payload=JSON.stringify(m);
-  var sent=false;
-  clients.forEach(function(c){ if(c.connected){ c.publish(TOPIC,payload,{qos:0}); sent=true; }});
-  if(!sent){ alert("まだ接続中だよ！少し待ってから送ってね！"); return false; }
-  addMessage(m,true);
-  return true;
+function load(){
+  var q={structuredQuery:{from:[{collectionId:COLLECTION}],orderBy:[{field:{fieldPath:"t"},direction:"DESCENDING"}],limit:100}};
+  fetch("https://firestore.googleapis.com/v1/projects/"+PROJECT+"/databases/(default)/documents:runQuery?key="+API_KEY,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(q)})
+  .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+  .then(function(rows){
+    var msgs=[];
+    rows.forEach(function(row){ if(!row.document)return; var f=row.document.fields||{};
+      msgs.push({id:row.document.name,name:f.name?f.name.stringValue:"",text:f.text?f.text.stringValue:"",image:f.image?f.image.stringValue:"",t:f.t?Number(f.t.integerValue):0});});
+    msgs.reverse().forEach(addMessage);
+    if(firstLoad){firstLoad=false;window.scrollTo(0,document.body.scrollHeight);}
+    setStatus(true);
+  }).catch(function(){setStatus(false);});
 }
-function makeMessage(text,image){
-  return {id:myId+"-"+Math.random().toString(36).slice(2)+Date.now().toString(36),
-    name:nameEl.value.trim().slice(0,20), text:(text||"").slice(0,MAX_TEXT), image:image||"", t:Date.now()};
-}
-function connect(){
-  if(typeof mqtt==="undefined"){ statusEl.textContent="読み込みに失敗したよ！再読み込みしてね！"; return; }
-  BROKERS.forEach(function(url){
-    var c=mqtt.connect(url,{clientId:"sinzo-ny-"+Math.random().toString(36).slice(2,12),clean:true,connectTimeout:8000,reconnectPeriod:3000});
-    clients.push(c);
-    c.on("connect",function(){ connected++; setStatus(); c.subscribe(TOPIC); });
-    c.on("close",function(){ connected=Math.max(0,connected-1); setStatus(); });
-    c.on("message",function(topic,payload){
-      try{ addMessage(JSON.parse(payload.toString()),false); }catch(e){}
-    });
-    c.on("error",function(){});
-  });
+function publish(text,image){
+  if(Date.now()-lastSend<800)return Promise.resolve(false);
+  lastSend=Date.now();
+  var body={fields:{name:{stringValue:nameEl.value.trim().slice(0,20)},text:{stringValue:(text||"").slice(0,MAX_TEXT)},image:{stringValue:image||""},t:{integerValue:String(Date.now())}}};
+  return fetch(BASE+"?key="+API_KEY,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})
+  .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+  .then(function(){load();return true;})
+  .catch(function(){alert("送れなかったよ！少し待ってからもう一回送ってね！");return false;});
 }
 document.getElementById("form").addEventListener("submit",function(e){
-  e.preventDefault();
-  var text=textEl.value.trim();
-  if(!text) return;
-  if(Date.now()-lastSend<500) return;
-  lastSend=Date.now();
-  if(publish(makeMessage(text,""))) textEl.value="";
+  e.preventDefault(); var text=textEl.value.trim(); if(!text)return;
+  publish(text,"").then(function(ok){if(ok)textEl.value="";});
 });
 photoEl.addEventListener("change",function(){
-  var file=photoEl.files && photoEl.files[0];
-  photoEl.value="";
-  if(!file) return;
-  if(file.size>12*1024*1024){ alert("画像が大きすぎるよ！別の画像にしてね！"); return; }
-  var url=URL.createObjectURL(file), img=new Image();
-  img.onload=function(){
-    URL.revokeObjectURL(url);
+  var file=photoEl.files&&photoEl.files[0]; photoEl.value=""; if(!file)return;
+  if(file.size>12*1024*1024){alert("画像が大きすぎるよ！別の画像にしてね！");return;}
+  var url=URL.createObjectURL(file),img=new Image();
+  img.onload=function(){URL.revokeObjectURL(url);
     var scale=Math.min(1,800/Math.max(img.width,img.height));
     var canvas=document.createElement("canvas");
-    canvas.width=Math.max(1,Math.round(img.width*scale));
-    canvas.height=Math.max(1,Math.round(img.height*scale));
+    canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
     canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
     var data=canvas.toDataURL("image/jpeg",0.72);
-    if(data.length>MAX_IMAGE_CHARS) data=canvas.toDataURL("image/jpeg",0.5);
-    if(data.length>MAX_IMAGE_CHARS){ alert("画像を小さくできなかったよ！別の画像にしてね！"); return; }
-    publish(makeMessage(textEl.value.trim(),data));
-    textEl.value="";
+    if(data.length>MAX_IMAGE_CHARS)data=canvas.toDataURL("image/jpeg",0.5);
+    if(data.length>MAX_IMAGE_CHARS){alert("画像を小さくできなかったよ！別の画像にしてね！");return;}
+    publish(textEl.value.trim(),data).then(function(ok){if(ok)textEl.value="";});
   };
-  img.onerror=function(){ URL.revokeObjectURL(url); alert("その画像は読めなかったよ！"); };
+  img.onerror=function(){URL.revokeObjectURL(url);alert("その画像は読めなかったよ！");};
   img.src=url;
 });
-connect(); setStatus();
+load(); setInterval(load,3000);
 })();
 </script>
 </body>
