@@ -1673,7 +1673,8 @@ function drawRealObject(ctx, o, x, y, s, now, shrink, pop){
   ctx.translate(x, y);
   ctx.rotate(o.heading * Math.PI / 180);
   ctx.scale(pop, pop);
-  var unit = s * shrink;
+  /* 近い車は大きく、遠い車は小さく見せるよ */
+  var unit = s * shrink * clamp(7 / ((o.dist || 7) + 2), 0.45, 1.6);
   if (o.type === "person" && o.name === "犬"){
     drawRealDog(ctx, o, clamp(0.95*unit, 30, 74), clamp(0.42*unit, 16, 36), now);
   } else if (o.type === "person"){
@@ -1706,7 +1707,8 @@ function drawObject(ctx, o, x, y, s, now){
   var pop = 0.85 + 0.15 * clamp((now - (o.born || now)) / 220, 0, 1);
   /* 拡大した時は、ものの表示を小さくするよ */
   var shrink = clamp(0.35 + viewRange * 0.065, 0.42, 1);
-  var r = clamp((o.r || 0.8) * s * shrink, 25 * shrink, 56 * shrink) * pop;
+  var r = clamp((o.r || 0.8) * s * shrink, 25 * shrink, 56 * shrink) * pop *
+          clamp(7 / ((o.dist || 7) + 2), 0.45, 1.6);
   if (realMode){
     ctx.save(); ctx.globalAlpha = alpha;
     if (o.dist < 4){
