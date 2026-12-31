@@ -130,7 +130,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 17</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 18</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -668,7 +668,8 @@ var detecting = false, detectGen = 0, demoPub = false, demoTimer = null;
 var lensMode = "auto";        /* "auto"=超広角を探す / "manual"=自分で選んだ */
 var targetDeviceId = "";      /* 次に開くデバイス（""は向き指定） */
 var currentDeviceId = "", currentLabel = "", camResText = "";
-var currentFov = 64, currentZoom = null, isUltraWide = false;
+var currentFov = 80, currentZoom = null, isUltraWide = false;
+var lastAspect = 0.75;
 var probeQueue = [], probeTried = {}, probeDone = false, probeBuilt = false;
 var mainDeviceId = "", camOpening = false, camRetryAt = 0;
 var camTracks = [];
@@ -715,9 +716,9 @@ function camera2Index(label){
   return m ? parseInt(m[1], 10) : -1;
 }
 function fovForLabel(label){
-  if (isUltraWideLabel(label)) return 106;
-  if (isFrontLabel(label)) return 78;
-  return 64;
+  if (isUltraWideLabel(label)) return 118;  /* 対角の画角だよ */
+  if (isFrontLabel(label)) return 90;
+  return 80;
 }
 $("demoPubBtn").onclick = function(){
   demoPub = !demoPub;
@@ -772,9 +773,9 @@ function openCamera(){
   if (stream){ stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; }
   /* Pixel 7aの超広角は13MP。1280×960で十分きれいで、検出も速いよ */
   var video = targetDeviceId
-    ? { deviceId:{exact:targetDeviceId}, width:{ideal:1280}, height:{ideal:960},
+    ? { deviceId:{exact:targetDeviceId}, width:{ideal:1920}, height:{ideal:1440},
         frameRate:{ideal:30, max:30} }
-    : { facingMode:facing, width:{ideal:1280}, height:{ideal:960},
+    : { facingMode:facing, width:{ideal:1920}, height:{ideal:1440},
         frameRate:{ideal:30, max:30} };
   navigator.mediaDevices.getUserMedia({ video:video, audio:false })
   .then(function(s){
@@ -852,7 +853,7 @@ function afterCameraOpen(s){
     if (!navigator.mediaDevices.enumerateDevices){
       currentLabel = "カメラ";
       isUltraWide = zoomMin != null && zoomMin < 0.8;
-      currentFov = isUltraWide ? 106 : (facing === "user" ? 78 : 64);
+      currentFov = isUltraWide ? 118 : (facing === "user" ? 90 : 80);
       updateLensInfo(null);
       return;
     }
@@ -868,8 +869,8 @@ function afterCameraOpen(s){
         isBackLabel(currentLabel) && camera2Index(currentLabel) >= 2;
       isUltraWide = isUltraWideLabel(currentLabel) ||
         (zoomMin != null && zoomMin < 0.8) || secondBack;
-      currentFov = isUltraWide ? 106 : fovForLabel(currentLabel);
-      if (facing === "user" && !targetDeviceId) currentFov = 78;
+      currentFov = isUltraWide ? 118 : fovForLabel(currentLabel);
+      if (facing === "user" && !targetDeviceId) currentFov = 90;
 
       var sel = $("lensSelect");
       sel.innerHTML = '<option value="">🌐 自動（超広角を優先するよ！）</option>';
@@ -1047,8 +1048,14 @@ function startOrientation(){
   } else listen();
 }
 var lastSizeDist = 0;
+function tanHalfDiag(fov){ return Math.tan(fov * Math.PI/360); }
 function tanHalfV(fov, aspect){
-  return Math.tan(fov * Math.PI/360) / Math.max(aspect, 0.5);
+  aspect = Math.max(aspect, 0.4);
+  return tanHalfDiag(fov) / Math.sqrt(aspect * aspect + 1);
+}
+function tanHalfH(fov, aspect){
+  aspect = Math.max(aspect, 0.4);
+  return tanHalfDiag(fov) * aspect / Math.sqrt(aspect * aspect + 1);
 }
 function groundDist(yFrac, aspect){
   var hf = horizonFrac;
@@ -1067,7 +1074,7 @@ function estimateDist(info, x, y, w, h, aspect){
     var realW = aspPx > 2.0 ? info.rl
               : aspPx < 1.35 ? info.rw
               : Math.sqrt(info.rw * info.rl);
-    var byW = realW / (2 * w * Math.tan(currentFov * Math.PI/360));
+    var byW = realW / (2 * w * tanHalfH(currentFov, aspect));
     if (byW > 0.5 && byW < 40)
       byH = Math.exp(Math.log(byH) * 0.45 + Math.log(byW) * 0.55);
   }
@@ -1077,7 +1084,7 @@ function estimateDist(info, x, y, w, h, aspect){
   var g = groundDist(y + h * 0.98, aspect);
   if (g){
     /* 地面の計算は前向きの距離だから、斜めの分を直して本当の距離にするよ */
-    var brgRad = bearingOf(x + w/2, currentFov) * Math.PI/180;
+    var brgRad = bearingOf(x + w/2, currentFov, aspect) * Math.PI/180;
     g = g / Math.max(0.55, Math.cos(brgRad));
   }
   var wg = 0;
@@ -1098,9 +1105,9 @@ function estimateDist(info, x, y, w, h, aspect){
   return clamp(blended *
                (typeof distScale !== "undefined" ? distScale : 1), 0.9, 25);
 }
-function bearingOf(cx, fov){
+function bearingOf(cx, fov, aspect){
   return Math.atan((clamp(cx,0,1) - 0.5) * 2 *
-    Math.tan(fov * Math.PI/360)) * 180/Math.PI;
+    tanHalfH(fov, aspect || lastAspect)) * 180/Math.PI;
 }
 /* 建物・壁をバス・車と誤認しないための形のチェックだよ。
    画面を大きく占める／端に張り付く／縦に大きすぎる検出は捨てるよ。
@@ -1115,7 +1122,7 @@ function plausible(p, info, iw, ih){
   if (w > 0.9 && h > 0.55) return false;          /* 建物・壁そのもの */
   if (area > 0.55 && p.score < 0.75) return false;
   if (area > 0.35 && p.score < 0.55) return false;
-  if (y + h < 0.32) return false;                 /* 地面に接してない＝看板・建物 */
+  if (y + h < 0.20) return false;                 /* 地面に接してない＝看板・建物 */
   if (info.type === "car" || info.type === "truck" || info.type === "bus"){
     if (asp < 0.38 || asp > 4.2) return false;    /* 縦に細長い・横に長すぎる */
     if (h > 0.92) return false;                   /* 縦に大きすぎる */
@@ -1162,7 +1169,7 @@ function trackDets(dets){
       t.cx += (d.cx - t.cx) * 0.45;
       t.cy += (d.cy - t.cy) * 0.45;
       /* 向きは地面の上の動きから推定するよ（0度=奥向き、90度=右向き） */
-      var brg = bearingOf(t.cx, currentFov) * Math.PI / 180;
+      var brg = bearingOf(t.cx, currentFov, lastAspect) * Math.PI / 180;
       var gx = Math.sin(brg) * t.dist, gz = Math.cos(brg) * t.dist;
       if (t.px != null && now - t.ptime >= 300){
         var dt = (now - t.ptime) / 1000;
@@ -1220,7 +1227,7 @@ function trackDets(dets){
   return out.map(function(t){
     return {type:t.type, name:t.name, score:Math.round(t.score),
             heading:Math.round(t.heading),
-            bearing:Math.round(bearingOf(t.cx, currentFov) * 10) / 10,
+            bearing:Math.round(bearingOf(t.cx, currentFov, lastAspect) * 10) / 10,
             dist:Math.round(t.dist * 10) / 10,
             r:Math.round(t.r * 100) / 100};
   });
@@ -1244,7 +1251,9 @@ function detectLoop(gen){
     {x:0, y:0, w:1, h:1},
     {x:0, y:0.05, w:0.58, h:0.95},
     {x:0.42, y:0.05, w:0.58, h:0.95},
-    {x:0.22, y:0.08, w:0.56, h:0.72}
+    {x:0.22, y:0.08, w:0.56, h:0.72},
+    {x:0, y:0, w:1, h:0.55},
+    {x:0.15, y:0.35, w:0.7, h:0.65}
   ];
   var allPreds = [];
   var chain = Promise.resolve();
@@ -1297,7 +1306,7 @@ function detectLoop(gen){
     frameTimes = frameTimes.filter(function(t){ return now - t < 2000; });
     fpsNow = frameTimes.length / 2;
 
-    var aspect = iw / ih;
+    var aspect = iw / ih; lastAspect = aspect;
     var kept = [];
     preds.slice().sort(function(a,b){ return b.score - a.score; }).forEach(function(p){
       var info = LABEL_MAP[p.class];
