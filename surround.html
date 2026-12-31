@@ -130,7 +130,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 8</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 9</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -1161,7 +1161,11 @@ function trackDets(dets){
         }
         t.px = gx; t.pz = gz; t.ptime = now;
       } else if (t.px == null){ t.px = gx; t.pz = gz; t.ptime = now; }
-      if (!t.moving && t.group === "vehicle"){
+      if (t.group === "vehicle" && (d.rear || d.asp < 1.7) && t.dist < 14){
+        /* 前にいる車は後ろが見えてるはずだから、しっかり前に向けるよ */
+        var fdiff = ((0 - t.heading + 540) % 360) - 180;
+        t.heading += fdiff * 0.5;
+      } else if (!t.moving && t.group === "vehicle"){
         /* 横長に見えたら横向き、そうでなければ奥向き（自分と同じ向き）だよ */
         /* 後ろやナンバーが見えたら前に向けるよ */
         var want = d.rear ? 0
