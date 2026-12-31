@@ -130,7 +130,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 10</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 11</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -1166,17 +1166,15 @@ function trackDets(dets){
         }
         t.px = gx; t.pz = gz; t.ptime = now;
       } else if (t.px == null){ t.px = gx; t.pz = gz; t.ptime = now; }
-      if (t.group === "vehicle" && (d.rear || d.asp < 1.7) && t.dist < 14){
-        /* 前にいる車は後ろが見えてるはずだから、しっかり前に向けるよ */
-        var fdiff = ((0 - t.heading + 540) % 360) - 180;
-        t.heading += fdiff * 0.5;
-      } else if (!t.moving && t.group === "vehicle"){
-        /* 横長に見えたら横向き、そうでなければ奥向き（自分と同じ向き）だよ */
-        /* 後ろやナンバーが見えたら前に向けるよ */
-        var want = d.rear ? 0
-                 : d.asp > 2.2 ? (t.cx < 0.5 ? 90 : -90) : 0;
+      if (t.group === "vehicle"){
+        /* 基本は自分の進行方向（上か下）、確実に横向きの時だけ横だよ */
+        var want;
+        if (d.asp > 2.6) want = t.cx < 0.5 ? 90 : -90;
+        else if (d.rear) want = 0;          /* 後ろが見えたら上向き */
+        else if (d.asp < 1.7) want = t.heading > 90 || t.heading < -90 ? 180 : 0;
+        else want = 0;
         var ddiff = ((want - t.heading + 540) % 360) - 180;
-        t.heading += ddiff * 0.3;
+        t.heading += ddiff * 0.45;
       }
       t.bboxF = d.bboxF;
       t.score = t.score * 0.6 + d.score * 0.4;
@@ -1247,13 +1245,13 @@ function detectLoop(gen){
       if (!plausible(p, info, iw, ih)) return;
       var dup = kept.some(function(q){
         var sameGroup = groupOf2(LABEL_MAP[q.class].type) === groupOf2(info.type);
-        if (iou(p, q) > (sameGroup ? 0.22 : 0.5)) return true;
+        if (iou(p, q) > (sameGroup ? 0.38 : 0.5)) return true;
         /* 中心が近くて重なってる枠は同じものだよ（豆腐みたいに増えないように） */
         var pcx = p.bbox[0] + p.bbox[2]/2, pcy = p.bbox[1] + p.bbox[3]/2;
         var qcx = q.bbox[0] + q.bbox[2]/2, qcy = q.bbox[1] + q.bbox[3]/2;
         return sameGroup &&
-          Math.abs(pcx - qcx) < (p.bbox[2] + q.bbox[2]) * 0.32 &&
-          Math.abs(pcy - qcy) < (p.bbox[3] + q.bbox[3]) * 0.42;
+          Math.abs(pcx - qcx) < (p.bbox[2] + q.bbox[2]) * 0.16 &&
+          Math.abs(pcy - qcy) < (p.bbox[3] + q.bbox[3]) * 0.22;
       });
       if (!dup) kept.push(p);
     });
