@@ -130,7 +130,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 18</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 19</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -1057,17 +1057,20 @@ function tanHalfH(fov, aspect){
   aspect = Math.max(aspect, 0.4);
   return tanHalfDiag(fov) * aspect / Math.sqrt(aspect * aspect + 1);
 }
+var pitchOffset = 0;  /* 車の大きさと地面の位置から少しずつ合わせるよ */
 function groundDist(yFrac, aspect){
-  var hf = horizonFrac;
-  if (pitchSeen)
-    hf = 0.5 - Math.tan(camPitch * Math.PI/180) /
-         (2 * tanHalfV(currentFov, aspect));
-  var t = (yFrac - clamp(hf, 0.15, 0.75)) * 2 * tanHalfV(currentFov, aspect);
-  if (t <= 0.045) return null;         /* 地平線より上・近すぎは信用しないよ */
-  return CAM_H / t;
+  /* 足元への光線が地面に当たる所までの距離を、角度から正確に出すよ */
+  var rayUp = Math.atan((0.5 - yFrac) * 2 * tanHalfV(currentFov, aspect));
+  var pitch = pitchSeen ? (camPitch + pitchOffset) * Math.PI/180
+                        : Math.atan((0.5 - horizonFrac) * 2 *
+                                    tanHalfV(currentFov, aspect));
+  var depression = pitch - rayUp;   /* 光線が下を向く角度だよ */
+  if (depression <= 0.035) return null;  /* 地平線に近すぎは信用しないよ */
+  return CAM_H / Math.tan(depression);
 }
 function estimateDist(info, x, y, w, h, aspect){
   var byH = info.rh / (2 * Math.max(h, 0.015) * tanHalfV(currentFov, aspect));
+  var ests = [byH];
   /* 車は幅からも距離を出すよ。横向きなら全長、正面・後ろ向きなら車幅を使うよ */
   if (info.rw && w > 0.02){
     var aspPx = (w * aspect) / Math.max(h, 0.01);
@@ -1075,8 +1078,7 @@ function estimateDist(info, x, y, w, h, aspect){
               : aspPx < 1.35 ? info.rw
               : Math.sqrt(info.rw * info.rl);
     var byW = realW / (2 * w * tanHalfH(currentFov, aspect));
-    if (byW > 0.5 && byW < 40)
-      byH = Math.exp(Math.log(byH) * 0.45 + Math.log(byW) * 0.55);
+    if (byW > 0.5 && byW < 40) ests.push(byW);
   }
   lastSizeDist = byH;
   var truncY = y <= 0.005 || y + h >= 0.995;
@@ -1087,14 +1089,14 @@ function estimateDist(info, x, y, w, h, aspect){
     var brgRad = bearingOf(x + w/2, currentFov, aspect) * Math.PI/180;
     g = g / Math.max(0.55, Math.cos(brgRad));
   }
-  var wg = 0;
-  if (g && !truncY && g / byH > 0.45 && g / byH < 2.2)
-    wg = pitchSeen ? 0.6
-       : (y + h > 0.58) ? 0.55 : (y + h > 0.53) ? 0.35 : 0.15;
+  if (g && !truncY && g / byH > 0.4 && g / byH < 2.5) ests.push(g);
   if (truncY && g)
     return clamp(Math.min(g, byH * 1.6, (y + h > 0.75 ? 6 : y + h > 0.65 ? 9 : 25)) *
                  (typeof distScale !== "undefined" ? distScale : 1), 0.9, 25);
-  var blended = Math.exp(Math.log(byH) * (1 - wg) + Math.log(g || byH) * wg);
+  ests.sort(function(a, b){ return a - b; });
+  var blended = ests[Math.floor(ests.length / 2)];  /* 真ん中の値だよ */
+  if (ests.length === 2)
+    blended = Math.sqrt(ests[0] * ests[1]);
   /* 枠の下端が画面の下の方にあるものは近い。すぐそこが25mにならないように */
   var bottomF = y + h;
   var bottomCap = bottomF > 0.85 ? 4 : bottomF > 0.75 ? 6
@@ -1395,6 +1397,15 @@ function detectLoop(gen){
       var implied = bottom - CAM_H / (d.sizeDist * 2 * tanHalfV(currentFov, aspect));
       if (!pitchSeen && implied > 0.32 && implied < 0.62)
         horizonFrac += (implied - horizonFrac) * 0.06;
+      if (pitchSeen && d.score >= 75 && bottom > 0.55 && bottom < 0.92){
+        /* 大きさからの距離に合う傾きを少しずつ覚えるよ */
+        var rayUp = Math.atan((0.5 - bottom) * 2 *
+                              tanHalfV(currentFov, aspect));
+        var wantPitch = (Math.atan(CAM_H / d.sizeDist) + rayUp) *
+                        180 / Math.PI;
+        var off = clamp(wantPitch - camPitch, -8, 8);
+        pitchOffset += (off - pitchOffset) * 0.03;
+      }
     });
     var dets = trackDets(raw);
     lastSentDetCount = dets.length;
@@ -2042,6 +2053,20 @@ function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
   ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(wedge[2][0], wedge[2][1]); ctx.stroke();
   ctx.setLineDash([]);
 
+  /* 車線の線だよ。自分の車線の両側と、隣の車線の境目だよ */
+  ctx.save();
+  [-5.25, -1.75, 1.75, 5.25].forEach(function(off){
+    var lx = cx + off * s;
+    if (lx < -20 || lx > W + 20) return;
+    var own = Math.abs(off) < 3;
+    ctx.strokeStyle = own ? "rgba(255,255,255,.75)" : "rgba(255,255,255,.38)";
+    ctx.lineWidth = own ? 3 : 2;
+    ctx.setLineDash(own ? [] : [14, 14]);
+    ctx.beginPath(); ctx.moveTo(lx, cy + 3 * s); ctx.lineTo(lx, cy - viewRange * s);
+    ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  ctx.restore();
   for (var i = arr.length - 1; i >= 0; i--)
     if (now - arr[i].seenAt >= 1200) arr.splice(i, 1);
   var nearest = 99;
