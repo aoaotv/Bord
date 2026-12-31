@@ -4,7 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<link rel="icon" href="data:,">
+<link rel="icon" href="surround-icon.svg">
+<link rel="manifest" href="surround-manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="周囲確認">
+<link rel="apple-touch-icon" href="surround-icon.svg">
 <title>周囲確認ビュー</title>
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -706,6 +712,7 @@ $("demoPubBtn").onclick = function(){
 };
 
 function startCameraSide(){
+  startOrientation();
   detecting = false; camTracks = []; inputW = 512; inferEma = 0; fpsNow = 0;
   resetLensProbe();
   openCamera();
@@ -1000,13 +1007,38 @@ function iou(a, b){
    （横向きの車の幅＝全長で計算すると、急に近く見えるのが前のバグだよ）。
    枠の下端＝地面に接してる位置から出した距離も、合う時だけ混ぜるよ */
 var CAM_H = 1.25;   /* カメラの高さの目安(m) */
-var horizonFrac = 0.5;  /* 地平線の位置。車の大きさと地面の位置から自動で合わせるよ */
+var horizonFrac = 0.5;  /* 地平線の位置。スマホの傾きセンサーで決めるよ */
+var pitchSeen = false, camPitch = 0;
+function onOrientation(e){
+  if (e.beta == null && e.gamma == null) return;
+  var angle = (screen.orientation && screen.orientation.angle) || 0;
+  var pitch;
+  if (angle === 90) pitch = (e.gamma || 0) - 90;
+  else if (angle === 270 || angle === -90) pitch = -(e.gamma || 0) - 90;
+  else pitch = 90 - (e.beta || 90);
+  pitch = clamp(pitch, -45, 45);
+  camPitch = pitchSeen ? camPitch * 0.8 + pitch * 0.2 : pitch;
+  pitchSeen = true;
+}
+function startOrientation(){
+  function listen(){ window.addEventListener("deviceorientation", onOrientation); }
+  if (typeof DeviceOrientationEvent !== "undefined" &&
+      typeof DeviceOrientationEvent.requestPermission === "function"){
+    DeviceOrientationEvent.requestPermission().then(function(r){
+      if (r === "granted") listen();
+    }).catch(function(){});
+  } else listen();
+}
 var lastSizeDist = 0;
 function tanHalfV(fov, aspect){
   return Math.tan(fov * Math.PI/360) / Math.max(aspect, 0.5);
 }
 function groundDist(yFrac, aspect){
-  var t = (yFrac - horizonFrac) * 2 * tanHalfV(currentFov, aspect);
+  var hf = horizonFrac;
+  if (pitchSeen)
+    hf = 0.5 - Math.tan(camPitch * Math.PI/180) /
+         (2 * tanHalfV(currentFov, aspect));
+  var t = (yFrac - clamp(hf, 0.15, 0.75)) * 2 * tanHalfV(currentFov, aspect);
   if (t <= 0.045) return null;         /* 地平線より上・近すぎは信用しないよ */
   return CAM_H / t;
 }
@@ -1027,7 +1059,8 @@ function estimateDist(info, x, y, w, h, aspect){
   var g = groundDist(y + h, aspect);
   var wg = 0;
   if (g && !truncY && g / byH > 0.3 && g / byH < 3.0)
-    wg = (y + h > 0.58) ? 0.55 : (y + h > 0.53) ? 0.35 : 0.15;
+    wg = pitchSeen ? 0.75
+       : (y + h > 0.58) ? 0.55 : (y + h > 0.53) ? 0.35 : 0.15;
   if (truncY && g) return clamp(g, 0.9, 25);   /* 枠が切れてる時は地面の位置だけ */
   return clamp(Math.exp(Math.log(byH) * (1 - wg) + Math.log(g || byH) * wg), 0.9, 25);
 }
@@ -1235,7 +1268,7 @@ function detectLoop(gen){
       var bottom = d.bboxF[1] + d.bboxF[3];
       if (bottom < 0.5 || bottom > 0.96 || !d.sizeDist) return;
       var implied = bottom - CAM_H / (d.sizeDist * 2 * tanHalfV(currentFov, aspect));
-      if (implied > 0.32 && implied < 0.62)
+      if (!pitchSeen && implied > 0.32 && implied < 0.62)
         horizonFrac += (implied - horizonFrac) * 0.06;
     });
     var dets = trackDets(raw);
