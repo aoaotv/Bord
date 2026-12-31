@@ -130,7 +130,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 6</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 7</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -183,6 +183,11 @@
     </div>
     <button id="realBtn" type="button" aria-pressed="false">🚗 リアルモード OFF</button>
     <button id="aerialBtn" type="button" aria-pressed="false">🛰️ 航空写真 OFF</button>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px">
+      <button id="distMinus" type="button">距離 −</button>
+      <button id="distLabel" type="button">距離補正 100%</button>
+      <button id="distPlus" type="button">距離 ＋</button>
+    </div>
     <div id="camStages">
     <div class="stage offstage" id="camVideoStage">
       <video id="video" playsinline muted autoplay></video>
@@ -1074,7 +1079,8 @@ function estimateDist(info, x, y, w, h, aspect){
     wg = pitchSeen ? 0.6
        : (y + h > 0.58) ? 0.55 : (y + h > 0.53) ? 0.35 : 0.15;
   if (truncY && g) return clamp(g, 0.9, 25);   /* 枠が切れてる時は地面の位置だけ */
-  return clamp(Math.exp(Math.log(byH) * (1 - wg) + Math.log(g || byH) * wg), 0.9, 25);
+  return clamp(Math.exp(Math.log(byH) * (1 - wg) + Math.log(g || byH) * wg) *
+               (typeof distScale !== "undefined" ? distScale : 1), 0.9, 25);
 }
 function bearingOf(cx, fov){
   return Math.atan((clamp(cx,0,1) - 0.5) * 2 *
@@ -1157,7 +1163,7 @@ function trackDets(dets){
       } else if (t.px == null){ t.px = gx; t.pz = gz; t.ptime = now; }
       if (!t.moving && t.group === "vehicle"){
         /* 横長に見えたら横向き、そうでなければ奥向き（自分と同じ向き）だよ */
-        var want = d.asp > 1.45 ? (t.cx < 0.5 ? 90 : -90) : 0;
+        var want = d.asp > 2.2 ? (t.cx < 0.5 ? 90 : -90) : 0;
         var ddiff = ((want - t.heading + 540) % 360) - 180;
         t.heading += ddiff * 0.3;
       }
@@ -1494,6 +1500,18 @@ function setAerialMode(on){
   }
 }
 $("aerialBtn").onclick = function(){ setAerialMode(!aerialMode); };
+/* 距離補正: 実際の距離と合うようにあおが合わせられるよ */
+var distScale = 1;
+try{ distScale = parseFloat(localStorage.getItem("surroundDistScale")) || 1; }catch(e){}
+function setDistScale(v){
+  distScale = clamp(v, 0.4, 2.5);
+  try{ localStorage.setItem("surroundDistScale", String(distScale)); }catch(e){}
+  $("distLabel").textContent = "距離補正 " + Math.round(distScale*100) + "%";
+}
+$("distMinus").onclick = function(){ setDistScale(distScale * 0.9); };
+$("distPlus").onclick = function(){ setDistScale(distScale * 1.1); };
+$("distLabel").onclick = function(){ setDistScale(1); };
+setDistScale(distScale);
 $("aerialBtnView").onclick = function(){ setAerialMode(!aerialMode); };
 if (aerialMode) setAerialMode(true);
 function tileImg(z, x, y){
