@@ -130,7 +130,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 2</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 3</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -1632,10 +1632,10 @@ function roundRect(ctx,x,y,w,h,r){
 var viewW = 0;
 function drawOwnCar(ctx, cx, cy, s){
   if (realMode){
-    var shrinkOwn = clamp(0.35 + viewRange * 0.065, 0.42, 1);
+    var shrinkOwn = 1;
     ctx.save(); ctx.translate(cx, cy);
     drawRealVehicle(ctx, {type:"car"},
-      clamp(4.4*s*shrinkOwn, 40, 88), clamp(1.8*s*shrinkOwn, 20, 44),
+      clamp(4.4*s, 16, 150), clamp(1.8*s, 7, 54),
       "#e8edf2", "#8b95a1", "#ffffff");
     ctx.restore();
     ctx.save();
@@ -1757,22 +1757,22 @@ function drawRealObject(ctx, o, x, y, s, now, shrink, pop){
   ctx.translate(x, y);
   ctx.rotate(o.heading * Math.PI / 180);
   ctx.scale(pop, pop);
-  /* 近い車は大きく、遠い車は小さく見せるよ */
-  var unit = s * shrink * clamp(7 / ((o.dist || 7) + 2), 0.45, 1.6);
+  /* 大きさは実物のm × 地図の縮尺そのままだよ */
+  var unit = s;
   if (o.type === "person" && o.name === "犬"){
-    drawRealDog(ctx, o, clamp(0.95*unit, 30, 74), clamp(0.42*unit, 16, 36), now);
+    drawRealDog(ctx, o, clamp(0.95*unit, 10, 90), clamp(0.42*unit, 6, 40), now);
   } else if (o.type === "person"){
-    drawRealPerson(ctx, o, clamp(0.52*unit, 17, 40), now);
+    drawRealPerson(ctx, o, clamp(0.52*unit, 8, 46), now);
   } else if (o.type === "bike"){
-    drawRealBike(ctx, o, clamp(1.9*unit, 40, 96), clamp(0.62*unit, 20, 44), now);
+    drawRealBike(ctx, o, clamp(1.9*unit, 12, 110), clamp(0.62*unit, 6, 46), now);
   } else if (o.type === "bus"){
-    drawRealVehicle(ctx, o, clamp(7.5*unit, 22, 120), clamp(2.0*unit, 9, 52),
+    drawRealVehicle(ctx, o, clamp(7.5*unit, 16, 220), clamp(2.0*unit, 7, 60),
                     "#d9d9d9", "#777777", "#ffffff");
   } else if (o.type === "truck"){
-    drawRealVehicle(ctx, o, clamp(6.0*unit, 18, 104), clamp(1.9*unit, 8, 48),
+    drawRealVehicle(ctx, o, clamp(6.0*unit, 14, 190), clamp(1.9*unit, 7, 56),
                     "#d9d9d9", "#777777", "#ffffff");
   } else {
-    drawRealVehicle(ctx, o, clamp(4.4*unit, 13, 84), clamp(1.8*unit, 6, 42),
+    drawRealVehicle(ctx, o, clamp(4.4*unit, 11, 150), clamp(1.8*unit, 5, 54),
                     "#d9d9d9", "#777777", "#ffffff");
   }
   ctx.restore();
@@ -1791,8 +1791,7 @@ function drawObject(ctx, o, x, y, s, now){
   var pop = 0.85 + 0.15 * clamp((now - (o.born || now)) / 220, 0, 1);
   /* 拡大した時は、ものの表示を小さくするよ */
   var shrink = clamp(0.35 + viewRange * 0.065, 0.42, 1);
-  var r = clamp((o.r || 0.8) * s * shrink, 25 * shrink, 56 * shrink) * pop *
-          clamp(7 / ((o.dist || 7) + 2), 0.45, 1.6);
+  var r = clamp((o.r || 0.8) * s, 9, 80) * pop;
   if (realMode){
     ctx.save(); ctx.globalAlpha = alpha;
     if (o.dist < 4){
