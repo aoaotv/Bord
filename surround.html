@@ -130,7 +130,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 12</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 13</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -1990,18 +1990,10 @@ function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
     drawObject(ctx, o, x, y, s, now);
   });
 
-  /* テスラみたいに、自分の進行方向を線で出すよ */
+  /* 進行方向の線は真ん中だけに出すよ */
   ctx.save();
-  ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 3;
-  var laneHalf = 1.1 * s;
-  [-laneHalf, laneHalf].forEach(function(off){
-    ctx.beginPath();
-    ctx.moveTo(cx + off, cy);
-    ctx.lineTo(cx + off, cy - viewRange * s);
-    ctx.stroke();
-  });
-  ctx.strokeStyle = "rgba(255,255,255,.45)"; ctx.lineWidth = 2;
-  ctx.setLineDash([10, 12]);
+  ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 3;
+  ctx.setLineDash([12, 12]);
   ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - viewRange * s);
   ctx.stroke(); ctx.setLineDash([]);
   ctx.restore();
