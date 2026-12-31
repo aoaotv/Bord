@@ -130,7 +130,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 11</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 12</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -187,6 +187,11 @@
       <button id="distMinus" type="button">距離 −</button>
       <button id="distLabel" type="button">距離補正 100%</button>
       <button id="distPlus" type="button">距離 ＋</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px">
+      <button id="sizeMinus" type="button">車の大きさ −</button>
+      <button id="sizeLabel" type="button">車の大きさ 100%</button>
+      <button id="sizePlus" type="button">車の大きさ ＋</button>
     </div>
     <div id="camStages">
     <div class="stage offstage" id="camVideoStage">
@@ -358,8 +363,8 @@ function decryptJson(text){
 var LABEL_MAP = {
   person:{type:"person", name:"人", rh:1.65, r:0.42, min:0.34, need:2},
   car:{type:"car", name:"車", rh:1.5, rw:1.8, rl:4.4, r:1.05, min:0.36, need:2},
-  truck:{type:"truck", name:"トラック", rh:2.7, rw:2.5, rl:7.0, r:1.45, min:0.38, need:2},
-  bus:{type:"bus", name:"バス", rh:3.0, rw:2.5, rl:10.0, r:1.7, min:0.40, need:2},
+  truck:{type:"truck", name:"トラック", rh:2.7, rw:2.5, rl:7.0, r:1.45, min:0.58, need:3},
+  bus:{type:"bus", name:"バス", rh:3.0, rw:2.5, rl:10.0, r:1.7, min:0.62, need:3},
   bicycle:{type:"bike", name:"自転車", rh:1.15, r:0.72, min:0.40, need:2},
   motorcycle:{type:"bike", name:"バイク", rh:1.25, r:0.78, min:0.42, need:2},
   dog:{type:"person", name:"犬", rh:0.55, r:0.40, min:0.45, need:2}
@@ -1541,6 +1546,17 @@ $("distMinus").onclick = function(){ setDistScale(distScale * 0.9); };
 $("distPlus").onclick = function(){ setDistScale(distScale * 1.1); };
 $("distLabel").onclick = function(){ setDistScale(1); };
 setDistScale(distScale);
+var carSizeScale = 1;
+try{ carSizeScale = parseFloat(localStorage.getItem("surroundCarSize")) || 1; }catch(e){}
+function setCarSize(v){
+  carSizeScale = clamp(v, 0.4, 2.5);
+  try{ localStorage.setItem("surroundCarSize", String(carSizeScale)); }catch(e){}
+  $("sizeLabel").textContent = "車の大きさ " + Math.round(carSizeScale*100) + "%";
+}
+$("sizeMinus").onclick = function(){ setCarSize(carSizeScale * 0.9); };
+$("sizePlus").onclick = function(){ setCarSize(carSizeScale * 1.1); };
+$("sizeLabel").onclick = function(){ setCarSize(1); };
+setCarSize(carSizeScale);
 $("aerialBtnView").onclick = function(){ setAerialMode(!aerialMode); };
 if (aerialMode) setAerialMode(true);
 function tileImg(z, x, y){
@@ -1819,7 +1835,7 @@ function drawRealObject(ctx, o, x, y, s, now, shrink, pop){
   ctx.rotate(o.heading * Math.PI / 180);
   ctx.scale(pop, pop);
   /* 大きさは実物のm × 地図の縮尺そのままだよ */
-  var unit = s;
+  var unit = s * (typeof carSizeScale !== "undefined" ? carSizeScale : 1);
   if (o.type === "person" && o.name === "犬"){
     drawRealDog(ctx, o, clamp(0.95*unit, 10, 90), clamp(0.42*unit, 6, 40), now);
   } else if (o.type === "person"){
@@ -1974,6 +1990,21 @@ function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
     drawObject(ctx, o, x, y, s, now);
   });
 
+  /* テスラみたいに、自分の進行方向を線で出すよ */
+  ctx.save();
+  ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 3;
+  var laneHalf = 1.1 * s;
+  [-laneHalf, laneHalf].forEach(function(off){
+    ctx.beginPath();
+    ctx.moveTo(cx + off, cy);
+    ctx.lineTo(cx + off, cy - viewRange * s);
+    ctx.stroke();
+  });
+  ctx.strokeStyle = "rgba(255,255,255,.45)"; ctx.lineWidth = 2;
+  ctx.setLineDash([10, 12]);
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - viewRange * s);
+  ctx.stroke(); ctx.setLineDash([]);
+  ctx.restore();
   drawOwnCar(ctx, cx, cy, s);
   var ay = cy - clamp(1.0*s, 28, 52) - 14;
   ctx.fillStyle = "#ffffff";
