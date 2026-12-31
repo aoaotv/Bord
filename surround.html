@@ -130,7 +130,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 15</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 16</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -361,13 +361,13 @@ function decryptJson(text){
    建物・壁・家具みたいなものは入れないよ（バス・車への誤認のもとだよ）。
    検出器が言った種類だけ使うよ。近いから車、みたいな補完はしないよ */
 var LABEL_MAP = {
-  person:{type:"person", name:"人", rh:1.65, r:0.42, min:0.34, need:2},
-  car:{type:"car", name:"車", rh:1.5, rw:1.8, rl:4.4, r:1.05, min:0.36, need:2},
-  truck:{type:"truck", name:"トラック", rh:2.7, rw:2.5, rl:7.0, r:1.45, min:0.58, need:3},
-  bus:{type:"bus", name:"バス", rh:3.0, rw:2.5, rl:10.0, r:1.7, min:0.62, need:3},
-  bicycle:{type:"bike", name:"自転車", rh:1.15, r:0.72, min:0.40, need:2},
-  motorcycle:{type:"bike", name:"バイク", rh:1.25, r:0.78, min:0.42, need:2},
-  dog:{type:"person", name:"犬", rh:0.55, r:0.40, min:0.45, need:2}
+  person:{type:"person", name:"人", rh:1.65, r:0.42, min:0.50, need:3},
+  car:{type:"car", name:"車", rh:1.5, rw:1.8, rl:4.4, r:1.05, min:0.55, need:3},
+  truck:{type:"truck", name:"トラック", rh:2.7, rw:2.5, rl:7.0, r:1.45, min:0.65, need:3},
+  bus:{type:"bus", name:"バス", rh:3.0, rw:2.5, rl:10.0, r:1.7, min:0.68, need:3},
+  bicycle:{type:"bike", name:"自転車", rh:1.15, r:0.72, min:0.52, need:3},
+  motorcycle:{type:"bike", name:"バイク", rh:1.25, r:0.78, min:0.55, need:3},
+  dog:{type:"person", name:"犬", rh:0.55, r:0.40, min:0.55, need:3}
 };
 var NAME_INFO = {};
 Object.keys(LABEL_MAP).forEach(function(k){ NAME_INFO[LABEL_MAP[k].name] = LABEL_MAP[k]; });
@@ -1084,9 +1084,14 @@ function estimateDist(info, x, y, w, h, aspect){
     wg = pitchSeen ? 0.6
        : (y + h > 0.58) ? 0.55 : (y + h > 0.53) ? 0.35 : 0.15;
   if (truncY && g)
-    return clamp(Math.min(g, byH * 1.6) *
+    return clamp(Math.min(g, byH * 1.6, (y + h > 0.75 ? 6 : y + h > 0.65 ? 9 : 25)) *
                  (typeof distScale !== "undefined" ? distScale : 1), 0.9, 25);
   var blended = Math.exp(Math.log(byH) * (1 - wg) + Math.log(g || byH) * wg);
+  /* 枠の下端が画面の下の方にあるものは近い。すぐそこが25mにならないように */
+  var bottomF = y + h;
+  var bottomCap = bottomF > 0.85 ? 4 : bottomF > 0.75 ? 6
+                : bottomF > 0.65 ? 9 : bottomF > 0.55 ? 14 : 25;
+  blended = Math.min(blended, bottomCap);
   /* 大きさから見てありえない遠さにはしないよ（2mが20mにならないように） */
   blended = Math.min(blended, byH * 1.6);
   return clamp(blended *
@@ -1144,7 +1149,7 @@ function trackDets(dets){
       if (cost < bestCost){ bestCost = cost; best = t; }
     });
     var t;
-    if (best && bestCost < 0.95){
+    if (best && bestCost < 0.5){
       t = best;
       /* 距離は直近の測定の真ん中を取って、外れ値を捨てるよ */
       t.hist = t.hist || [t.dist];
@@ -1203,7 +1208,7 @@ function trackDets(dets){
     t.name = topName;
     var info = NAME_INFO[topName];
     if (info){ t.type = info.type; t.r += (info.r - t.r) * 0.4; t.need = info.need; }
-    if (t.hits >= t.need || (t.hits >= 2 && t.score >= 72)) out.push(t);
+    if (t.hits >= t.need && t.score >= 50) out.push(t);
   });
   camTracks = camTracks.filter(function(t){
     t.matched = false;
@@ -1230,7 +1235,7 @@ function detectLoop(gen){
   var ictx = inputCanvas.getContext("2d");
   ictx.drawImage(v, 0, 0, iw, ih);
   var t0 = performance.now();
-  model.detect(inputCanvas, 20, 0.30).then(function(preds){
+  model.detect(inputCanvas, 20, 0.42).then(function(preds){
     if (!detecting || gen !== detectGen) return;
     var ms = performance.now() - t0;
     inferEma = inferEma ? inferEma * 0.8 + ms * 0.2 : ms;
@@ -1250,13 +1255,13 @@ function detectLoop(gen){
       if (!plausible(p, info, iw, ih)) return;
       var dup = kept.some(function(q){
         var sameGroup = groupOf2(LABEL_MAP[q.class].type) === groupOf2(info.type);
-        if (iou(p, q) > (sameGroup ? 0.38 : 0.5)) return true;
+        if (iou(p, q) > (sameGroup ? 0.55 : 0.6)) return true;
         /* 中心が近くて重なってる枠は同じものだよ（豆腐みたいに増えないように） */
         var pcx = p.bbox[0] + p.bbox[2]/2, pcy = p.bbox[1] + p.bbox[3]/2;
         var qcx = q.bbox[0] + q.bbox[2]/2, qcy = q.bbox[1] + q.bbox[3]/2;
         return sameGroup &&
-          Math.abs(pcx - qcx) < (p.bbox[2] + q.bbox[2]) * 0.16 &&
-          Math.abs(pcy - qcy) < (p.bbox[3] + q.bbox[3]) * 0.22;
+          Math.abs(pcx - qcx) < (p.bbox[2] + q.bbox[2]) * 0.08 &&
+          Math.abs(pcy - qcy) < (p.bbox[3] + q.bbox[3]) * 0.12;
       });
       if (!dup) kept.push(p);
     });
