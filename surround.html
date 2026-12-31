@@ -130,7 +130,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 4</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 5</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -1019,9 +1019,9 @@ function onOrientation(e){
   if (e.beta == null && e.gamma == null) return;
   var angle = (screen.orientation && screen.orientation.angle) || 0;
   var pitch;
-  if (angle === 90) pitch = (e.gamma || 0) - 90;
-  else if (angle === 270 || angle === -90) pitch = -(e.gamma || 0) - 90;
-  else pitch = 90 - (e.beta || 90);
+  if (angle === 90) pitch = 90 - Math.abs(e.gamma || 90);
+  else if (angle === 270 || angle === -90) pitch = 90 - Math.abs(e.gamma || 90);
+  else pitch = (e.beta || 90) - 90;  /* カメラを下に向けるとbetaが90より大きくなるよ */
   pitch = clamp(pitch, -45, 45);
   camPitch = pitchSeen ? camPitch * 0.8 + pitch * 0.2 : pitch;
   pitchSeen = true;
@@ -1064,8 +1064,8 @@ function estimateDist(info, x, y, w, h, aspect){
   var truncY = y <= 0.005 || y + h >= 0.995;
   var g = groundDist(y + h, aspect);
   var wg = 0;
-  if (g && !truncY && g / byH > 0.3 && g / byH < 3.0)
-    wg = pitchSeen ? 0.75
+  if (g && !truncY && g / byH > 0.45 && g / byH < 2.2)
+    wg = pitchSeen ? 0.6
        : (y + h > 0.58) ? 0.55 : (y + h > 0.53) ? 0.35 : 0.15;
   if (truncY && g) return clamp(g, 0.9, 25);   /* 枠が切れてる時は地面の位置だけ */
   return clamp(Math.exp(Math.log(byH) * (1 - wg) + Math.log(g || byH) * wg), 0.9, 25);
