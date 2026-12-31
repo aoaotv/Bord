@@ -974,7 +974,7 @@ function loadModel(force){
   }).then(function(){
     if (typeof cocoSsd === "undefined") throw new Error("no coco-ssd");
     /* Pixel 7aでもリアルタイムに回る軽量モデル。入力は640pxに縮めるよ */
-    return cocoSsd.load({base:"lite_mobilenet_v2"});
+    return cocoSsd.load({base:"mobilenet_v2"});
   }).then(function(m){
     model = m;
     setModelState("使えるよ！", false);
@@ -1161,8 +1161,8 @@ function detectLoop(gen){
     if (!detecting || gen !== detectGen) return;
     var ms = performance.now() - t0;
     inferEma = inferEma ? inferEma * 0.8 + ms * 0.2 : ms;
-    if (inferEma > 260 && inputW > 384) inputW = Math.max(384, inputW - 128);
-    else if (inferEma < 70 && inputW < 640) inputW = Math.min(640, inputW + 128);
+    if (inferEma > 420 && inputW > 512) inputW = Math.max(512, inputW - 128);
+    else if (inferEma < 160 && inputW < 768) inputW = Math.min(768, inputW + 128);
     var now = Date.now();
     lastDetectDoneAt = now;
     frameTimes.push(now);
@@ -1232,7 +1232,6 @@ function detectLoop(gen){
       if (implied > 0.32 && implied < 0.62)
         horizonFrac += (implied - horizonFrac) * 0.06;
     });
-    var roadNow = updateRoad(aspect);
     var dets = trackDets(raw);
     lastSentDetCount = dets.length;
     drawOverlay(kept, iw, ih, raw);
@@ -1241,7 +1240,6 @@ function detectLoop(gen){
       if (now - lastPublishAt >= 90 ||
           (dets.length === 0 && lastNonEmptyAt > lastPublishAt)){
         if (publish(topicDet, {dir:"front", fov:currentFov, t:now,
-                               road:roadNow ? roadNow.top : null,
                                dets:dets}))
           lastPublishAt = now;
       }
@@ -1252,92 +1250,6 @@ function detectLoop(gen){
     if (!detecting || gen !== detectGen) return;
     setTimeout(function(){ detectLoop(gen); }, 500);
   });
-}
-/* ---------- 道の表示: 路面を探して上から見た図に描くよ ---------- */
-var roadCanvas = document.createElement("canvas");
-var lastRoad = null, camRoad = null, viewRoad = null;
-function detectRoad(aspect){
-  var W = 160, H = Math.max(60, Math.round(160 * inputCanvas.height /
-                                            Math.max(1, inputCanvas.width)));
-  if (roadCanvas.width !== W || roadCanvas.height !== H){
-    roadCanvas.width = W; roadCanvas.height = H;
-  }
-  var ctx = roadCanvas.getContext("2d", {willReadFrequently:true});
-  ctx.drawImage(inputCanvas, 0, 0, W, H);
-  var data;
-  try{ data = ctx.getImageData(0, 0, W, H).data; }catch(e){ return null; }
-  function px(x, y){
-    var i = (clamp(y,0,H-1) * W + clamp(x,0,W-1)) * 4;
-    return [data[i], data[i+1], data[i+2]];
-  }
-  /* 手前の路面の色を基準にするよ */
-  var sr = 0, sg = 0, sb = 0, sn = 0;
-  for (var sy = Math.floor(H*0.70); sy < H*0.84; sy += 2)
-    for (var sx = Math.floor(W*0.36); sx < W*0.64; sx += 2){
-      var c = px(sx, sy); sr += c[0]; sg += c[1]; sb += c[2]; sn++;
-    }
-  if (!sn) return null;
-  var base = [sr/sn, sg/sn, sb/sn];
-  function roadLike(x, y){
-    var c = px(x, y);
-    return Math.abs(c[0]-base[0]) + Math.abs(c[1]-base[1]) +
-           Math.abs(c[2]-base[2]) < 95;
-  }
-  var rows = [];
-  for (var rf = 0.97; rf > 0.34; rf -= 0.045){
-    var y = Math.floor(rf * H), cxp = Math.floor(W/2);
-    if (!roadLike(cxp, y) && !roadLike(cxp-8, y) && !roadLike(cxp+8, y)){
-      if (rows.length > 5) break;
-      continue;
-    }
-    var left = cxp, gap = 0;
-    while (left > 1 && gap < 4){
-      if (roadLike(left-1, y)){ left--; gap = 0; } else { left--; gap++; }
-    }
-    left += gap;
-    var right = cxp; gap = 0;
-    while (right < W-2 && gap < 4){
-      if (roadLike(right+1, y)){ right++; gap = 0; } else { right++; gap++; }
-    }
-    right -= gap;
-    if (right - left < W * 0.16){ if (rows.length > 5) break; continue; }
-    rows.push({y:rf, l:left/W, r:right/W});
-  }
-  if (rows.length < 6) return null;
-  var maxSpan = Math.max.apply(null, rows.map(function(r){ return r.r - r.l; }));
-  if (maxSpan < 0.34) return null;
-  /* 上から見た図用の座標(m)に変えるよ */
-  var top = [];
-  rows.forEach(function(row){
-    var d = groundDist(row.y, aspect);
-    if (!d || d > 22) return;
-    var bl = bearingOf(row.l, currentFov) * Math.PI/180;
-    var br = bearingOf(row.r, currentFov) * Math.PI/180;
-    top.push({lx:Math.tan(bl)*d, rx:Math.tan(br)*d, d:Math.round(d*10)/10});
-  });
-  if (top.length < 4) return null;
-  return {img:rows, top:top, seenAt:Date.now()};
-}
-function updateRoad(aspect){
-  var r = detectRoad(aspect);
-  if (r){
-    if (lastRoad && Date.now() - lastRoad.seenAt < 1500 &&
-        lastRoad.img.length === r.img.length){
-      r.img.forEach(function(row, i){
-        row.l = lastRoad.img[i].l * 0.5 + row.l * 0.5;
-        row.r = lastRoad.img[i].r * 0.5 + row.r * 0.5;
-      });
-      r.top.forEach(function(pt, i){
-        if (lastRoad.top[i]){
-          pt.lx = lastRoad.top[i].lx * 0.5 + pt.lx * 0.5;
-          pt.rx = lastRoad.top[i].rx * 0.5 + pt.rx * 0.5;
-        }
-      });
-    }
-    lastRoad = r;
-    camRoad = {pts:r.top, seenAt:r.seenAt};
-  }
-  return (lastRoad && Date.now() - lastRoad.seenAt < 1500) ? lastRoad : null;
 }
 function drawOverlay(preds, iw, ih, raw){
   var c = $("overlay");
@@ -1383,21 +1295,8 @@ function drawOverlay(preds, iw, ih, raw){
     ctx.fillStyle = "#eef0f3"; ctx.textBaseline = "middle";
     ctx.fillText(label, x + 7*dpr, ly + 11*dpr);
   });
-  /* 道の輪郭を白い線で表示するよ */
-  if (lastRoad && Date.now() - lastRoad.seenAt < 1500){
-    ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 3 * dpr;
-    ctx.lineJoin = "round"; ctx.lineCap = "round";
-    [0, 1].forEach(function(side){
-      ctx.beginPath();
-      lastRoad.img.forEach(function(row, i){
-        var rx = ox + (side ? row.r : row.l) * iw * scale;
-        var ry = oy + row.y * ih * scale;
-        if (i === 0) ctx.moveTo(rx, ry); else ctx.lineTo(rx, ry);
-      });
-      ctx.stroke();
-    });
-  }
 }
+
 
 /* カメラなしでも確認側を試せるデモ送信 */
 function startDemoPublish(){
@@ -1577,8 +1476,6 @@ function onDetections(data){
   lastDataAt = Date.now();
   $("waitMsg").classList.add("hidden");
   if (data.fov) viewFov = clamp(numOr(data.fov, 64), 45, 115);
-  if (data.road && data.road.length)
-    viewRoad = {pts:data.road.slice(0, 20), seenAt:Date.now()};
   updateObjects(objects, data.dets || []);
 }
 var lastHeaderAt = 0;
@@ -1645,53 +1542,25 @@ function drawOwnCar(ctx, cx, cy, s){
    向きは動きから推定した heading（0度=奥向き）で回すよ。
    高さの分だけ影と側面をずらして、立体っぽく見せるよ */
 function drawRealVehicle(ctx, o, len, wid, base, dark, light){
-  var hgt = len * 0.14;
-  /* 影と側面（高さ） */
-  ctx.fillStyle = "rgba(0,0,0,.45)";
-  roundRect(ctx, -wid/2+3, -len/2+hgt+4, wid, len, wid*0.24); ctx.fill();
-  ctx.fillStyle = dark;
-  roundRect(ctx, -wid/2, -len/2+hgt, wid, len, wid*0.24); ctx.fill();
-  /* 車体（上面） */
-  var grad = ctx.createLinearGradient(-wid/2, 0, wid/2, 0);
-  grad.addColorStop(0, dark); grad.addColorStop(0.35, light);
-  grad.addColorStop(0.65, base); grad.addColorStop(1, dark);
-  ctx.fillStyle = grad;
-  roundRect(ctx, -wid/2, -len/2, wid, len, wid*0.24); ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 1.6; ctx.stroke();
-  /* タイヤ */
-  ctx.fillStyle = "#101114";
-  [[-1,-0.32],[1,-0.32],[-1,0.32],[1,0.32]].forEach(function(w){
-    roundRect(ctx, w[0]*wid/2 - wid*0.07, w[1]*len - len*0.09,
-              wid*0.14, len*0.18, 3); ctx.fill();
+  /* シンプルな白黒の車だよ（白い車体・黒い窓とタイヤだけ） */
+  ctx.fillStyle = "#000000";
+  [[-1,-0.30],[1,-0.30],[-1,0.30],[1,0.30]].forEach(function(w){
+    roundRect(ctx, w[0]*wid/2 - wid*0.08, w[1]*len - len*0.09,
+              wid*0.16, len*0.18, 3); ctx.fill();
   });
-  /* キャビンと窓 */
-  var cabY = o.type === "bus" || o.type === "truck" ? -len*0.30 : -len*0.06;
-  var cabL = o.type === "bus" ? len*0.52 : o.type === "truck" ? len*0.30 : len*0.42;
-  ctx.fillStyle = "rgba(18,28,40,.92)";
-  roundRect(ctx, -wid*0.40, cabY - cabL/2, wid*0.80, cabL, wid*0.16); ctx.fill();
-  ctx.fillStyle = "rgba(150,205,255,.55)";
-  roundRect(ctx, -wid*0.40, cabY - cabL/2, wid*0.80, cabL*0.20, wid*0.12); ctx.fill();
-  if (o.type === "truck"){
-    ctx.fillStyle = "rgba(255,255,255,.82)";
-    roundRect(ctx, -wid*0.44, len*0.02, wid*0.88, len*0.42, 4); ctx.fill();
-  }
-  if (o.type === "bus"){
-    ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 1.4;
-    for (var i = 1; i < 4; i++){
-      ctx.beginPath();
-      ctx.moveTo(-wid*0.40, cabY - cabL/2 + cabL*i/4);
-      ctx.lineTo(wid*0.40, cabY - cabL/2 + cabL*i/4); ctx.stroke();
-    }
-  }
-  /* ヘッドライト（前）とテールランプ（後ろ）で向きが分かるよ */
   ctx.fillStyle = "#ffffff";
-  [-0.32, 0.32].forEach(function(fx){
-    ctx.beginPath(); ctx.arc(fx*wid, -len/2 + len*0.045, wid*0.09, 0, 7); ctx.fill();
-  });
-  ctx.fillStyle = "#555555";
-  [-0.32, 0.32].forEach(function(fx){
-    roundRect(ctx, fx*wid - wid*0.09, len/2 - len*0.055, wid*0.18, len*0.035, 2); ctx.fill();
-  });
+  roundRect(ctx, -wid/2, -len/2, wid, len, wid*0.22); ctx.fill();
+  ctx.strokeStyle = "#000000"; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = "#000000";
+  var cabY = o.type === "bus" || o.type === "truck" ? -len*0.28 : -len*0.05;
+  var cabL = o.type === "bus" ? len*0.50 : o.type === "truck" ? len*0.26 : len*0.40;
+  roundRect(ctx, -wid*0.38, cabY - cabL/2, wid*0.76, cabL, wid*0.14); ctx.fill();
+  /* 前が分かるように黒い三角を付けるよ */
+  ctx.beginPath();
+  ctx.moveTo(0, -len/2 - len*0.10);
+  ctx.lineTo(-wid*0.16, -len/2 + len*0.02);
+  ctx.lineTo(wid*0.16, -len/2 + len*0.02);
+  ctx.closePath(); ctx.fill();
 }
 function drawRealPerson(ctx, o, u, now){
   var step = Math.sin(now / 160) * u * 0.16;
@@ -1837,7 +1706,7 @@ function drawObject(ctx, o, x, y, s, now){
   ctx.fillText(o.name, x, y + 1);
   ctx.restore();
 }
-function drawScene(canvas, stage, arr, fov, alertEl, emptyText, road){
+function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
   var W = stage.clientWidth, H = stage.clientHeight;
   viewW = W;
   if (!W || !H) return;
@@ -1905,21 +1774,6 @@ function drawScene(canvas, stage, arr, fov, alertEl, emptyText, road){
   ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(wedge[2][0], wedge[2][1]); ctx.stroke();
   ctx.setLineDash([]);
 
-  /* 道を灰色の面と白い縁の線で表示するよ */
-  if (road && road.pts && road.pts.length > 3 &&
-      now - road.seenAt < 2500){
-    ctx.beginPath();
-    road.pts.forEach(function(pt, i){
-      var px2 = cx + pt.lx * s, py2 = cy - pt.d * s;
-      if (i === 0) ctx.moveTo(px2, py2); else ctx.lineTo(px2, py2);
-    });
-    for (var ri = road.pts.length - 1; ri >= 0; ri--)
-      ctx.lineTo(cx + road.pts[ri].rx * s, cy - road.pts[ri].d * s);
-    ctx.closePath();
-    ctx.fillStyle = "rgba(255,255,255,.13)"; ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 2.5;
-    ctx.lineJoin = "round"; ctx.stroke();
-  }
   for (var i = arr.length - 1; i >= 0; i--)
     if (now - arr[i].seenAt >= 1200) arr.splice(i, 1);
   var nearest = 99;
@@ -1985,11 +1839,11 @@ function drawLoop(){
   viewRange += (targetRange - viewRange) * 0.18;
   if (Math.abs(targetRange - viewRange) < 0.01) viewRange = targetRange;
   if (role === "view"){
-    drawScene($("topCanvas"), $("viewStage"), objects, viewFov, $("alertMsg"), "", viewRoad);
+    drawScene($("topCanvas"), $("viewStage"), objects, viewFov, $("alertMsg"), "");
     updateViewHeader();
   } else if (camMode !== "video"){
     drawScene($("camTopCanvas"), $("camTopStage"), camObjects, currentFov,
-              $("camAlertMsg"), demoPub ? "" : "まだ何も見つけてないよ！", camRoad);
+              $("camAlertMsg"), demoPub ? "" : "まだ何も見つけてないよ！");
   }
 }
 </script>
