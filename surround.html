@@ -343,7 +343,7 @@ function decryptJson(text){
    検出器が言った種類だけ使うよ。近いから車、みたいな補完はしないよ */
 var LABEL_MAP = {
   person:{type:"person", name:"人", rh:1.65, r:0.42, min:0.34, need:2},
-  car:{type:"car", name:"車", rh:1.5, rw:1.8, rl:4.4, r:1.05, min:0.28, need:1},
+  car:{type:"car", name:"車", rh:1.5, rw:1.8, rl:4.4, r:1.05, min:0.36, need:2},
   truck:{type:"truck", name:"トラック", rh:2.7, rw:2.5, rl:7.0, r:1.45, min:0.38, need:2},
   bus:{type:"bus", name:"バス", rh:3.0, rw:2.5, rl:10.0, r:1.7, min:0.40, need:2},
   bicycle:{type:"bike", name:"自転車", rh:1.15, r:0.72, min:0.40, need:2},
@@ -1157,7 +1157,7 @@ function detectLoop(gen){
   var ictx = inputCanvas.getContext("2d");
   ictx.drawImage(v, 0, 0, iw, ih);
   var t0 = performance.now();
-  model.detect(inputCanvas, 24, 0.24).then(function(preds){
+  model.detect(inputCanvas, 20, 0.30).then(function(preds){
     if (!detecting || gen !== detectGen) return;
     var ms = performance.now() - t0;
     inferEma = inferEma ? inferEma * 0.8 + ms * 0.2 : ms;
@@ -1177,7 +1177,13 @@ function detectLoop(gen){
       if (!plausible(p, info, iw, ih)) return;
       var dup = kept.some(function(q){
         var sameGroup = groupOf2(LABEL_MAP[q.class].type) === groupOf2(info.type);
-        return iou(p, q) > (sameGroup ? 0.4 : 0.62);
+        if (iou(p, q) > (sameGroup ? 0.22 : 0.5)) return true;
+        /* 中心が近くて重なってる枠は同じものだよ（豆腐みたいに増えないように） */
+        var pcx = p.bbox[0] + p.bbox[2]/2, pcy = p.bbox[1] + p.bbox[3]/2;
+        var qcx = q.bbox[0] + q.bbox[2]/2, qcy = q.bbox[1] + q.bbox[3]/2;
+        return sameGroup &&
+          Math.abs(pcx - qcx) < (p.bbox[2] + q.bbox[2]) * 0.32 &&
+          Math.abs(pcy - qcy) < (p.bbox[3] + q.bbox[3]) * 0.42;
       });
       if (!dup) kept.push(p);
     });
@@ -1225,7 +1231,7 @@ function detectLoop(gen){
     });
     /* 車の大きさからの距離と地面の位置が合うよう地平線を少しずつ合わせるよ */
     raw.forEach(function(d){
-      if (d.group !== "vehicle" || d.score < 50) return;
+      if (d.group !== "vehicle" || d.score < 65) return;
       var bottom = d.bboxF[1] + d.bboxF[3];
       if (bottom < 0.5 || bottom > 0.96 || !d.sizeDist) return;
       var implied = bottom - CAM_H / (d.sizeDist * 2 * tanHalfV(currentFov, aspect));
@@ -1512,7 +1518,7 @@ function drawOwnCar(ctx, cx, cy, s){
     var shrinkOwn = clamp(0.35 + viewRange * 0.065, 0.42, 1);
     ctx.save(); ctx.translate(cx, cy);
     drawRealVehicle(ctx, {type:"car"},
-      clamp(3.1*s*shrinkOwn, 52, 108), clamp(1.30*s*shrinkOwn, 28, 54),
+      clamp(4.4*s*shrinkOwn, 40, 88), clamp(1.8*s*shrinkOwn, 20, 44),
       "#e8edf2", "#8b95a1", "#ffffff");
     ctx.restore();
     ctx.save();
@@ -1642,13 +1648,13 @@ function drawRealObject(ctx, o, x, y, s, now, shrink, pop){
   } else if (o.type === "bike"){
     drawRealBike(ctx, o, clamp(1.9*unit, 40, 96), clamp(0.62*unit, 20, 44), now);
   } else if (o.type === "bus"){
-    drawRealVehicle(ctx, o, clamp(5.6*unit, 74, 150), clamp(1.55*unit, 34, 68),
+    drawRealVehicle(ctx, o, clamp(7.5*unit, 56, 120), clamp(2.0*unit, 24, 52),
                     "#d9d9d9", "#777777", "#ffffff");
   } else if (o.type === "truck"){
-    drawRealVehicle(ctx, o, clamp(4.8*unit, 66, 132), clamp(1.45*unit, 32, 62),
+    drawRealVehicle(ctx, o, clamp(6.0*unit, 48, 104), clamp(1.9*unit, 22, 48),
                     "#d9d9d9", "#777777", "#ffffff");
   } else {
-    drawRealVehicle(ctx, o, clamp(3.1*unit, 52, 108), clamp(1.30*unit, 28, 54),
+    drawRealVehicle(ctx, o, clamp(4.4*unit, 36, 84), clamp(1.8*unit, 18, 42),
                     "#d9d9d9", "#777777", "#ffffff");
   }
   ctx.restore();
