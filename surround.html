@@ -130,7 +130,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 3</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 4</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -1146,14 +1146,19 @@ function trackDets(dets){
         }
         t.px = gx; t.pz = gz; t.ptime = now;
       } else if (t.px == null){ t.px = gx; t.pz = gz; t.ptime = now; }
-      if (!t.moving && t.group === "vehicle" && d.asp > 1.7)
-        t.heading = t.cx < 0.5 ? 90 : -90;   /* 横向きに見える車だよ */
+      if (!t.moving && t.group === "vehicle"){
+        /* 横長に見えたら横向き、そうでなければ奥向き（自分と同じ向き）だよ */
+        var want = d.asp > 1.45 ? (t.cx < 0.5 ? 90 : -90) : 0;
+        var ddiff = ((want - t.heading + 540) % 360) - 180;
+        t.heading += ddiff * 0.3;
+      }
       t.bboxF = d.bboxF;
       t.score = t.score * 0.6 + d.score * 0.4;
       t.hits++; t.seenAt = now; t.matched = true;
     } else {
       t = {group:d.group, type:d.type, name:d.name, votes:{},
-           heading:180, moving:false, px:null, pz:null, ptime:now,
+           heading:(d.group === "vehicle" ? 0 : 180),
+           moving:false, px:null, pz:null, ptime:now,
            cx:d.cx, cy:d.cy, bboxF:d.bboxF, dist:d.dist, r:d.r,
            score:d.score, hits:1, need:d.need, seenAt:now, matched:true};
       camTracks.push(t);
@@ -1635,7 +1640,7 @@ function drawOwnCar(ctx, cx, cy, s){
     var shrinkOwn = 1;
     ctx.save(); ctx.translate(cx, cy);
     drawRealVehicle(ctx, {type:"car"},
-      clamp(4.4*s, 16, 150), clamp(1.8*s, 7, 54),
+      clamp(3.3*s, 13, 115), clamp(1.35*s, 6, 41),
       "#e8edf2", "#8b95a1", "#ffffff");
     ctx.restore();
     ctx.save();
@@ -1766,13 +1771,13 @@ function drawRealObject(ctx, o, x, y, s, now, shrink, pop){
   } else if (o.type === "bike"){
     drawRealBike(ctx, o, clamp(1.9*unit, 12, 110), clamp(0.62*unit, 6, 46), now);
   } else if (o.type === "bus"){
-    drawRealVehicle(ctx, o, clamp(7.5*unit, 16, 220), clamp(2.0*unit, 7, 60),
+    drawRealVehicle(ctx, o, clamp(5.6*unit, 13, 170), clamp(1.5*unit, 6, 46),
                     "#d9d9d9", "#777777", "#ffffff");
   } else if (o.type === "truck"){
-    drawRealVehicle(ctx, o, clamp(6.0*unit, 14, 190), clamp(1.9*unit, 7, 56),
+    drawRealVehicle(ctx, o, clamp(4.5*unit, 11, 145), clamp(1.4*unit, 6, 43),
                     "#d9d9d9", "#777777", "#ffffff");
   } else {
-    drawRealVehicle(ctx, o, clamp(4.4*unit, 11, 150), clamp(1.8*unit, 5, 54),
+    drawRealVehicle(ctx, o, clamp(3.3*unit, 9, 115), clamp(1.35*unit, 5, 41),
                     "#d9d9d9", "#777777", "#ffffff");
   }
   ctx.restore();
