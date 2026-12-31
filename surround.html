@@ -100,9 +100,9 @@
   #camModeCtl button{min-height:46px;border:2px solid var(--line);padding:10px 4px;
     font-size:15px;white-space:nowrap}
   #camModeCtl button.sel{border-color:var(--accent);background:#16222f;color:var(--text)}
-  #realBtn{width:100%;min-height:48px;margin-bottom:12px;border:2px solid var(--line);
+  #realBtn,#aerialBtn{width:100%;min-height:48px;margin-bottom:12px;border:2px solid var(--line);
     font-size:16px;font-weight:800}
-  #realBtn.sel,#realBtnView.sel{border-color:#ffffff;background:#2a2a2a;color:#ffffff}
+  #realBtn.sel,#realBtnView.sel,#aerialBtn.sel,#aerialBtnView.sel{border-color:#ffffff;background:#2a2a2a;color:#ffffff}
   #camStages{display:grid;gap:12px;position:relative}
   /* 俯瞰だけの時も映像は裏で動かし続けるよ（検出が止まらないように） */
   .stage.offstage{position:absolute!important;width:2px;height:2px;min-height:0;
@@ -130,7 +130,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 1</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 2</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -182,6 +182,7 @@
       <button id="camModeBoth" type="button">📷＋🛰️ 両方</button>
     </div>
     <button id="realBtn" type="button" aria-pressed="false">🚗 リアルモード OFF</button>
+    <button id="aerialBtn" type="button" aria-pressed="false">🛰️ 航空写真 OFF</button>
     <div id="camStages">
     <div class="stage offstage" id="camVideoStage">
       <video id="video" playsinline muted autoplay></video>
@@ -227,6 +228,7 @@
       <span class="pill" id="viewPeer">撮影側: まだいないよ</span>
       <span class="spacer"></span>
       <button id="realBtnView" type="button" aria-pressed="false">🚗 リアル OFF</button>
+      <button id="aerialBtnView" type="button" aria-pressed="false">🛰️ 航空 OFF</button>
       <button id="demoBtn" type="button">🧪 デモ</button>
       <button id="viewBack" type="button">← 戻る</button>
     </div>
@@ -1010,7 +1012,10 @@ function iou(a, b){
 var CAM_H = 1.25;   /* カメラの高さの目安(m) */
 var horizonFrac = 0.5;  /* 地平線の位置。スマホの傾きセンサーで決めるよ */
 var pitchSeen = false, camPitch = 0;
+var compassHeading = null;
 function onOrientation(e){
+  if (e.webkitCompassHeading != null) compassHeading = e.webkitCompassHeading;
+  else if (e.alpha != null) compassHeading = (360 - e.alpha) % 360;
   if (e.beta == null && e.gamma == null) return;
   var angle = (screen.orientation && screen.orientation.angle) || 0;
   var pitch;
@@ -1449,6 +1454,84 @@ function setRealMode(on){
 $("realBtn").onclick = function(){ setRealMode(!realMode); };
 $("realBtnView").onclick = function(){ setRealMode(!realMode); };
 setRealMode(realMode);
+
+/* ---------- 航空写真モード ----------
+   上から見た図の背景に、今いる場所の航空写真を出すよ。
+   写真の縮尺は表示の1mとぴったり合わせるよ */
+var aerialMode = false, geoPos = null, geoWatch = null, tileCache = {};
+try{ aerialMode = localStorage.getItem("surroundAerialMode") === "1"; }catch(e){}
+function setAerialMode(on){
+  aerialMode = !!on;
+  try{ localStorage.setItem("surroundAerialMode", aerialMode ? "1" : "0"); }catch(e){}
+  $("aerialBtn").textContent = "🛰️ 航空写真 " + (aerialMode ? "ON" : "OFF");
+  $("aerialBtn").classList.toggle("sel", aerialMode);
+  $("aerialBtnView").textContent = "🛰️ 航空 " + (aerialMode ? "ON" : "OFF");
+  $("aerialBtnView").classList.toggle("sel", aerialMode);
+  if (aerialMode){
+    startOrientation();
+    if (navigator.geolocation && geoWatch == null){
+      geoWatch = navigator.geolocation.watchPosition(function(pos){
+        geoPos = {lat: pos.coords.latitude, lon: pos.coords.longitude,
+                  heading: pos.coords.heading};
+      }, function(){}, {enableHighAccuracy: true, maximumAge: 2000});
+    }
+  } else if (geoWatch != null){
+    navigator.geolocation.clearWatch(geoWatch); geoWatch = null;
+  }
+}
+$("aerialBtn").onclick = function(){ setAerialMode(!aerialMode); };
+$("aerialBtnView").onclick = function(){ setAerialMode(!aerialMode); };
+if (aerialMode) setAerialMode(true);
+function tileImg(z, x, y){
+  var key = z + "/" + x + "/" + y;
+  if (!tileCache[key]){
+    var img = new Image();
+    img.crossOrigin = "anonymous";
+    img.src = "https://server.arcgisonline.com/ArcGIS/rest/services/" +
+              "World_Imagery/MapServer/tile/" + z + "/" + y + "/" + x;
+    tileCache[key] = img;
+  }
+  return tileCache[key];
+}
+function drawAerial(ctx, W, H, cx, cy, s){
+  if (!geoPos) return false;
+  var lat = geoPos.lat, lon = geoPos.lon;
+  var heading = (geoPos.heading != null && !isNaN(geoPos.heading))
+    ? geoPos.heading : (compassHeading || 0);
+  /* 表示の縮尺（1m = s px）に合うタイルの細かさを選ぶよ */
+  var z = Math.round(Math.log2(156543.03 * Math.cos(lat*Math.PI/180) * s));
+  z = clamp(z, 16, 20);
+  var n = Math.pow(2, z);
+  var mpp = 156543.03 * Math.cos(lat*Math.PI/180) / n; /* 1pxが何mか */
+  var pxPerM = 1 / mpp, scale = s / pxPerM;
+  var tx = (lon + 180) / 360 * n;
+  var latRad = lat * Math.PI/180;
+  var ty = (1 - Math.log(Math.tan(latRad) + 1/Math.cos(latRad)) / Math.PI) / 2 * n;
+  var diag = Math.hypot(W, H);
+  var tilesAcross = Math.ceil(diag / (256 * scale)) + 2;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-heading * Math.PI/180); /* 前が上になるように回すよ */
+  var drawn = false;
+  for (var i = -tilesAcross; i <= tilesAcross; i++)
+    for (var j = -tilesAcross; j <= tilesAcross; j++){
+      var gx = Math.floor(tx) + i, gy = Math.floor(ty) + j;
+      if (gy < 0 || gy >= n) continue;
+      var img = tileImg(z, ((gx % n) + n) % n, gy);
+      if (!img.complete || !img.naturalWidth) continue;
+      var dx = (gx - tx) * 256 * scale, dy = (gy - ty) * 256 * scale;
+      ctx.drawImage(img, dx, dy, 256 * scale + 1, 256 * scale + 1);
+      drawn = true;
+    }
+  ctx.restore();
+  if (drawn){
+    ctx.fillStyle = "rgba(0,0,0,.18)"; ctx.fillRect(0, 0, W, H);
+    ctx.font = "11px sans-serif"; ctx.textAlign = "right";
+    ctx.fillStyle = "rgba(255,255,255,.75)";
+    ctx.fillText("Esri World Imagery", W - 10, H - 8);
+  }
+  return drawn;
+}
 $("demoBtn").onclick = function(){
   demoView = !demoView;
   $("demoBtn").textContent = demoView ? "🧪 デモ停止" : "🧪 デモ";
@@ -1683,13 +1766,13 @@ function drawRealObject(ctx, o, x, y, s, now, shrink, pop){
   } else if (o.type === "bike"){
     drawRealBike(ctx, o, clamp(1.9*unit, 40, 96), clamp(0.62*unit, 20, 44), now);
   } else if (o.type === "bus"){
-    drawRealVehicle(ctx, o, clamp(7.5*unit, 56, 120), clamp(2.0*unit, 24, 52),
+    drawRealVehicle(ctx, o, clamp(7.5*unit, 22, 120), clamp(2.0*unit, 9, 52),
                     "#d9d9d9", "#777777", "#ffffff");
   } else if (o.type === "truck"){
-    drawRealVehicle(ctx, o, clamp(6.0*unit, 48, 104), clamp(1.9*unit, 22, 48),
+    drawRealVehicle(ctx, o, clamp(6.0*unit, 18, 104), clamp(1.9*unit, 8, 48),
                     "#d9d9d9", "#777777", "#ffffff");
   } else {
-    drawRealVehicle(ctx, o, clamp(4.4*unit, 36, 84), clamp(1.8*unit, 18, 42),
+    drawRealVehicle(ctx, o, clamp(4.4*unit, 13, 84), clamp(1.8*unit, 6, 42),
                     "#d9d9d9", "#777777", "#ffffff");
   }
   ctx.restore();
@@ -1763,6 +1846,7 @@ function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
   var cx = W/2;
   var cy = H * clamp(0.60 + (viewRange - 5) * 0.008, 0.60, 0.70);
   var s = Math.max(6, Math.min((cy - 34) / viewRange, W / (viewRange * 1.6)));
+  var aerialDrawn = aerialMode && drawAerial(ctx, W, H, cx, cy, s);
   var halfFov = (fov || 72) * Math.PI/360;
   var ox = cx, oy = cy;  /* 見える範囲は自分のとこから広がるよ */
   var L = Math.hypot(W, H) * 1.6;
@@ -1775,7 +1859,7 @@ function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
   ctx.lineTo(wedge[1][0], wedge[1][1]);
   ctx.lineTo(wedge[2][0], wedge[2][1]);
   ctx.closePath();
-  ctx.fillStyle = "#33363c"; ctx.fill();
+  if (!aerialDrawn){ ctx.fillStyle = "#33363c"; ctx.fill(); }
   /* 1mごとの薄い格子 */
   ctx.lineWidth = 1;
   for (var gx = -24; gx <= 24; gx++){
@@ -1810,7 +1894,8 @@ function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
   ctx.lineTo(wedge[1][0], wedge[1][1]);
   ctx.lineTo(wedge[2][0], wedge[2][1]);
   ctx.closePath();
-  ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fill("evenodd");
+  ctx.fillStyle = aerialDrawn ? "rgba(0,0,0,.35)" : "rgba(0,0,0,.55)";
+  ctx.fill("evenodd");
   ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 2; ctx.setLineDash([7,8]);
   ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(wedge[1][0], wedge[1][1]); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(wedge[2][0], wedge[2][1]); ctx.stroke();
