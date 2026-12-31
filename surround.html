@@ -97,9 +97,6 @@
   #realBtn{width:100%;min-height:48px;margin-bottom:12px;border:2px solid var(--line);
     font-size:16px;font-weight:800}
   #realBtn.sel,#realBtnView.sel{border-color:#ffffff;background:#2a2a2a;color:#ffffff}
-  #wallBtn{width:100%;min-height:48px;margin-bottom:12px;border:2px solid var(--line);
-    font-size:16px;font-weight:800}
-  #wallBtn.sel,#wallBtnView.sel{border-color:#ffffff;background:#2a2a2a;color:#ffffff}
   #camStages{display:grid;gap:12px;position:relative}
   /* 俯瞰だけの時も映像は裏で動かし続けるよ（検出が止まらないように） */
   .stage.offstage{position:absolute!important;width:2px;height:2px;min-height:0;
@@ -178,7 +175,6 @@
       <button id="camModeBoth" type="button">📷＋🛰️ 両方</button>
     </div>
     <button id="realBtn" type="button" aria-pressed="false">🚗 リアルモード OFF</button>
-    <button id="wallBtn" type="button" aria-pressed="true">🧱 壁モード ON</button>
     <div id="camStages">
     <div class="stage offstage" id="camVideoStage">
       <video id="video" playsinline muted autoplay></video>
@@ -224,7 +220,6 @@
       <span class="pill" id="viewPeer">撮影側: まだいないよ</span>
       <span class="spacer"></span>
       <button id="realBtnView" type="button" aria-pressed="false">🚗 リアル OFF</button>
-      <button id="wallBtnView" type="button" aria-pressed="true">🧱 壁 ON</button>
       <button id="demoBtn" type="button">🧪 デモ</button>
       <button id="viewBack" type="button">← 戻る</button>
     </div>
@@ -348,16 +343,16 @@ function decryptJson(text){
    検出器が言った種類だけ使うよ。近いから車、みたいな補完はしないよ */
 var LABEL_MAP = {
   person:{type:"person", name:"人", rh:1.65, r:0.42, min:0.34, need:2},
-  car:{type:"car", name:"車", rh:1.5, r:1.05, min:0.42, need:2},
-  truck:{type:"truck", name:"トラック", rh:2.7, r:1.45, min:0.52, need:3},
-  bus:{type:"bus", name:"バス", rh:3.0, r:1.7, min:0.55, need:3},
+  car:{type:"car", name:"車", rh:1.5, rw:1.8, rl:4.4, r:1.05, min:0.42, need:2},
+  truck:{type:"truck", name:"トラック", rh:2.7, rw:2.5, rl:7.0, r:1.45, min:0.52, need:3},
+  bus:{type:"bus", name:"バス", rh:3.0, rw:2.5, rl:10.0, r:1.7, min:0.55, need:3},
   bicycle:{type:"bike", name:"自転車", rh:1.15, r:0.72, min:0.40, need:2},
   motorcycle:{type:"bike", name:"バイク", rh:1.25, r:0.78, min:0.42, need:2},
   dog:{type:"person", name:"犬", rh:0.55, r:0.40, min:0.45, need:2}
 };
 var NAME_INFO = {};
 Object.keys(LABEL_MAP).forEach(function(k){ NAME_INFO[LABEL_MAP[k].name] = LABEL_MAP[k]; });
-var COLORS = {person:"#f2f2f2", car:"#f2f2f2", truck:"#f2f2f2", bus:"#f2f2f2", bike:"#f2f2f2", wall:"#ffffff"};
+var COLORS = {person:"#f2f2f2", car:"#f2f2f2", truck:"#f2f2f2", bus:"#f2f2f2", bike:"#f2f2f2"};
 function numOr(v, fallback){
   var n = Number(v);
   return isFinite(n) ? n : fallback;
@@ -1015,6 +1010,16 @@ function groundDist(yFrac, aspect){
 }
 function estimateDist(info, x, y, w, h, aspect){
   var byH = info.rh / (2 * Math.max(h, 0.015) * tanHalfV(currentFov, aspect));
+  /* 車は幅からも距離を出すよ。横向きなら全長、正面・後ろ向きなら車幅を使うよ */
+  if (info.rw && w > 0.02){
+    var aspPx = (w * aspect) / Math.max(h, 0.01);
+    var realW = aspPx > 2.0 ? info.rl
+              : aspPx < 1.35 ? info.rw
+              : Math.sqrt(info.rw * info.rl);
+    var byW = realW / (2 * w * Math.tan(currentFov * Math.PI/360));
+    if (byW > 0.5 && byW < 40)
+      byH = Math.exp(Math.log(byH) * 0.45 + Math.log(byW) * 0.55);
+  }
   var truncY = y <= 0.005 || y + h >= 0.995;
   var g = groundDist(y + h, aspect);
   var wg = 0;
@@ -1199,8 +1204,6 @@ function detectLoop(gen){
       };
     });
     var dets = trackDets(raw);
-    var wallDet = updateWall();
-    if (wallDet) dets.push(wallDet);
     lastSentDetCount = dets.length;
     drawOverlay(kept, iw, ih);
     if (!demoPub){
@@ -1218,121 +1221,6 @@ function detectLoop(gen){
     if (!detecting || gen !== detectGen) return;
     setTimeout(function(){ detectLoop(gen); }, 500);
   });
-}
-/* ---------- 壁モード: 画像から壁の線を探すよ ----------
-   画面を縦に分けて、壁の下の線（床との境目）を部分ごとに探すよ。
-   斜めの壁でも見つかるように、部分ごとの線をつないで判断するよ */
-function detectWall(){
-  if (!wallMode) return null;
-  var W = 160, H = Math.max(60, Math.round(160 * inputCanvas.height /
-                                            Math.max(1, inputCanvas.width)));
-  if (wallCanvas.width !== W || wallCanvas.height !== H){
-    wallCanvas.width = W; wallCanvas.height = H;
-  }
-  var ctx = wallCanvas.getContext("2d", {willReadFrequently:true});
-  ctx.drawImage(inputCanvas, 0, 0, W, H);
-  var data;
-  try{ data = ctx.getImageData(0, 0, W, H).data; }catch(e){ return null; }
-  var gray = new Float32Array(W * H);
-  for (var i = 0; i < W * H; i++)
-    gray[i] = (data[i*4] * 0.3 + data[i*4+1] * 0.59 + data[i*4+2] * 0.11);
-  function g(x, y){ return gray[clamp(y,0,H-1) * W + clamp(x,0,W-1)]; }
-  /* 縦に10分割して、部分ごとに一番強い横線を探すよ */
-  var slices = 10, sw = W / slices, pts = [];
-  for (var si = 0; si < slices; si++){
-    var x0 = Math.floor(si * sw) + 1, x1 = Math.floor((si+1) * sw) - 1;
-    var bestRow = -1, bestScore = 0, bestCov = 0;
-    for (var y = Math.floor(H*0.26); y < H*0.95; y++){
-      var sum = 0, cov = 0;
-      for (var x = x0; x < x1; x++){
-        var e = Math.abs(g(x, y+2) - g(x, y-2));
-        sum += e; if (e > 22) cov++;
-      }
-      var mean = sum / Math.max(1, x1-x0), cover = cov / Math.max(1, x1-x0);
-      /* 下の方の線を優先するよ（屋根の線を壁の下と間違えないため） */
-      var score = cover * Math.min(mean, 70) * (0.35 + (y/H) * 1.15);
-      if (score > bestScore){ bestScore = score; bestRow = y; bestCov = cover; }
-    }
-    if (bestRow > 0 && bestCov > 0.30 && bestScore > 6)
-      pts.push({x:(si+0.5)/slices, y:bestRow/H, cov:bestCov});
-  }
-  if (pts.length < 4) return null;
-  /* 点をつないだ直線に合うものだけ残すよ（斜めの壁にも対応） */
-  function fit(list){
-    var n = list.length, mx = 0, my = 0, sxy = 0, sxx = 0;
-    list.forEach(function(p){ mx += p.x; my += p.y; });
-    mx /= n; my /= n;
-    list.forEach(function(p){ sxy += (p.x-mx)*(p.y-my); sxx += (p.x-mx)*(p.x-mx); });
-    var slope = sxx > 0.001 ? sxy/sxx : 0;
-    return {slope:slope, at:function(x){ return my + slope*(x-mx); }};
-  }
-  var line = fit(pts);
-  var inliers = pts.filter(function(p){ return Math.abs(p.y - line.at(p.x)) < 0.13; });
-  if (inliers.length < 4) return null;
-  line = fit(inliers);
-  if (Math.abs(line.slope) > 1.1) return null;
-  var xs = inliers.map(function(p){ return p.x; });
-  var left = Math.max(0.02, Math.min.apply(null, xs) - 0.05);
-  var right = Math.min(0.98, Math.max.apply(null, xs) + 0.05);
-  if (right - left < 0.28) return null;
-  var baseL = clamp(line.at(left), 0.2, 0.97);
-  var baseR = clamp(line.at(right), 0.2, 0.97);
-  var baseC = clamp(line.at((left+right)/2), 0.2, 0.97);
-  if (baseC < 0.30) return null;
-  /* 壁の上と床で明るさが違うか見るよ（木の壁みたいに模様があってもOK） */
-  function regionMean(y0, y1){
-    var n = 0, mean = 0;
-    for (var yy = Math.max(1,y0); yy < Math.min(H-1,y1); yy += 3)
-      for (var xx = Math.floor(left*W); xx < right*W; xx += 3){
-        n++; mean += g(xx, yy);
-      }
-    return n ? mean/n : 0;
-  }
-  var bc = Math.round(baseC * H);
-  var aboveMean = regionMean(bc - Math.floor(H*0.30), bc - 4);
-  var belowMean = regionMean(bc + 4, bc + Math.floor(H*0.20));
-  var avgCov = inliers.reduce(function(a,p){ return a+p.cov; }, 0) / inliers.length;
-  if (Math.abs(aboveMean - belowMean) < 6 && avgCov < 0.45) return null;
-  /* 上の線（屋根・天井との境目）があれば使うよ */
-  var topRow = Math.floor(H*0.05), topScore = 0;
-  for (var ty = Math.floor(H*0.03); ty < bc - H*0.16; ty++){
-    var tsum = 0, tcov = 0, tn = 0;
-    for (var tx = Math.floor(left*W); tx < right*W; tx++){
-      var te = Math.abs(g(tx, ty+2) - g(tx, ty-2));
-      tsum += te; if (te > 22) tcov++; tn++;
-    }
-    var tcover = tcov / Math.max(1, tn);
-    var tscore = tcover * Math.min(tsum / Math.max(1,tn), 70);
-    if (tcover > 0.32 && tscore > topScore){ topScore = tscore; topRow = ty; }
-  }
-  var dist = clamp(0.62 / Math.max(0.07, baseC - 0.40), 0.9, 18);
-  return {x1:left, x2:right, top:topRow/H, base:baseC,
-          baseL:baseL, baseR:baseR, dist:dist,
-          score:Math.round(clamp(avgCov*100, 0, 99))};
-}
-function updateWall(){
-  var w = detectWall();
-  var now = Date.now();
-  if (w){
-    wallHits++;
-    if (lastWall && now - lastWall.seenAt < 1500){
-      ["x1","x2","top","base","baseL","baseR","dist"].forEach(function(k){
-        if (typeof w[k] === "number" && typeof lastWall[k] === "number")
-          w[k] = lastWall[k] * 0.55 + w[k] * 0.45;
-      });
-    }
-    w.seenAt = now;
-    lastWall = w;
-  } else {
-    wallHits = 0;
-  }
-  if (!wallMode || !lastWall || wallHits < 2 || now - lastWall.seenAt > 1200)
-    return null;
-  var bearing = ((lastWall.x1 + lastWall.x2)/2 - 0.5) * currentFov;
-  return {type:"wall", name:"壁", score:lastWall.score, heading:0,
-          bearing:Math.round(bearing*10)/10,
-          dist:Math.round(lastWall.dist*10)/10, r:1.2,
-          span:Math.round((lastWall.x2-lastWall.x1) * currentFov)};
 }
 function drawOverlay(preds, iw, ih){
   var c = $("overlay");
@@ -1377,32 +1265,8 @@ function drawOverlay(preds, iw, ih){
     ctx.fillStyle = "#eef0f3"; ctx.textBaseline = "middle";
     ctx.fillText(label, x + 7*dpr, ly + 11*dpr);
   });
-  /* 壁を白い線で表示するよ */
-  if (wallMode && lastWall && wallHits >= 2 &&
-      Date.now() - lastWall.seenAt < 1200){
-    var wx1 = ox + lastWall.x1 * iw * scale, wx2 = ox + lastWall.x2 * iw * scale;
-    var wtop = oy + lastWall.top * ih * scale, wbase = oy + lastWall.base * ih * scale;
-    var wbaseL = oy + (typeof lastWall.baseL === "number" ? lastWall.baseL : lastWall.base) * ih * scale;
-    var wbaseR = oy + (typeof lastWall.baseR === "number" ? lastWall.baseR : lastWall.base) * ih * scale;
-    ctx.strokeStyle = "#ffffff"; ctx.lineJoin = "round";
-    ctx.lineWidth = 2.5 * dpr;
-    ctx.beginPath();
-    ctx.moveTo(wx1, wtop); ctx.lineTo(wx2, wtop);
-    ctx.lineTo(wx2, wbaseR); ctx.lineTo(wx1, wbaseL);
-    ctx.closePath(); ctx.stroke();
-    ctx.lineWidth = 5 * dpr; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(wx1, wbaseL); ctx.lineTo(wx2, wbaseR); ctx.stroke();
-    var wlabel = "壁 約" + lastWall.dist.toFixed(1) + "m";
-    ctx.font = "bold " + Math.round(13*dpr) + "px sans-serif";
-    var wtw = ctx.measureText(wlabel).width;
-    var wmx = (wx1+wx2)/2, wly = Math.max(4*dpr, wtop - 26*dpr);
-    ctx.fillStyle = "rgba(10,14,20,.82)";
-    ctx.fillRect(wmx - wtw/2 - 7*dpr, wly, wtw + 14*dpr, 22*dpr);
-    ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(wlabel, wmx, wly + 11*dpr);
-    ctx.textAlign = "left";
-  }
 }
+
 /* カメラなしでも確認側を試せるデモ送信 */
 function startDemoPublish(){
   var t0 = Date.now();
@@ -1433,10 +1297,6 @@ var camObjects = [];   /* 撮影側の俯瞰表示用 */
 var camMode = "top";   /* "video" | "top" | "both" */
 var realMode = false;
 try{ realMode = localStorage.getItem("surroundRealMode") === "1"; }catch(e){}
-var wallMode = true;
-try{ wallMode = localStorage.getItem("surroundWallMode") !== "0"; }catch(e){}
-var lastWall = null, wallHits = 0;
-var wallCanvas = document.createElement("canvas");
 /* ---------- 地図みたいな拡大・縮小 ----------
    viewRange = 自分の車から画面の上まで何m見えるか（1.5〜24m） */
 var viewRange = 10, targetRange = 10;
@@ -1518,20 +1378,6 @@ function setRealMode(on){
 $("realBtn").onclick = function(){ setRealMode(!realMode); };
 $("realBtnView").onclick = function(){ setRealMode(!realMode); };
 setRealMode(realMode);
-function setWallMode(on){
-  wallMode = !!on;
-  try{ localStorage.setItem("surroundWallMode", wallMode ? "1" : "0"); }catch(e){}
-  $("wallBtn").textContent = "🧱 壁モード " + (wallMode ? "ON" : "OFF");
-  $("wallBtn").classList.toggle("sel", wallMode);
-  $("wallBtn").setAttribute("aria-pressed", wallMode ? "true" : "false");
-  $("wallBtnView").textContent = "🧱 壁 " + (wallMode ? "ON" : "OFF");
-  $("wallBtnView").classList.toggle("sel", wallMode);
-  $("wallBtnView").setAttribute("aria-pressed", wallMode ? "true" : "false");
-  if (!wallMode){ lastWall = null; wallHits = 0; }
-}
-$("wallBtn").onclick = function(){ setWallMode(!wallMode); };
-$("wallBtnView").onclick = function(){ setWallMode(!wallMode); };
-setWallMode(wallMode);
 $("demoBtn").onclick = function(){
   demoView = !demoView;
   $("demoBtn").textContent = demoView ? "🧪 デモ停止" : "🧪 デモ";
@@ -1547,9 +1393,7 @@ $("demoBtn").onclick = function(){
         {type:"person", name:"人", score:87, heading:180+Math.cos(t*0.6)*45, bearing:Math.sin(t*0.6)*15,
          dist:5.0 + Math.sin(t*0.8)*0.7, r:0.42},
         {type:"bike", name:"自転車", score:82, heading:40, bearing:30,
-         dist:6.5 + Math.sin(t*0.7)*0.6, r:0.72},
-        {type:"wall", name:"壁", score:80, heading:0, bearing:-6,
-         dist:9.5, r:1.2, span:64}
+         dist:6.5 + Math.sin(t*0.7)*0.6, r:0.72}
       ]});
     }, 180);
   } else {
@@ -1821,30 +1665,6 @@ function drawObject(ctx, o, x, y, s, now){
   /* 拡大した時は、ものの表示を小さくするよ */
   var shrink = clamp(0.35 + viewRange * 0.065, 0.42, 1);
   var r = clamp((o.r || 0.8) * s * shrink, 25 * shrink, 56 * shrink) * pop;
-  if (o.type === "wall"){
-    if (!wallMode) return;
-    /* 上から見た図に、壁を白い線で表示するよ */
-    ctx.save(); ctx.globalAlpha = alpha;
-    var halfSpan = (o.span || 50) / 2;
-    var segLen = Math.tan(halfSpan * Math.PI/180) * o.dist * s;
-    segLen = clamp(segLen, 30, 260);
-    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 6; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(x - segLen, y); ctx.lineTo(x + segLen, y); ctx.stroke();
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(x - segLen, y); ctx.lineTo(x - segLen, y + 12);
-    ctx.moveTo(x + segLen, y); ctx.lineTo(x + segLen, y + 12);
-    ctx.stroke();
-    ctx.font = "bold 13px sans-serif";
-    var wlabel2 = "壁 約" + o.dist.toFixed(1) + "m";
-    var wtw2 = ctx.measureText(wlabel2).width;
-    ctx.fillStyle = "rgba(10,14,20,.82)";
-    roundRect(ctx, x - wtw2/2 - 7, y - 32, wtw2 + 14, 22, 7); ctx.fill();
-    ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(wlabel2, x, y - 21);
-    ctx.restore();
-    return;
-  }
   if (realMode){
     ctx.save(); ctx.globalAlpha = alpha;
     if (o.dist < 4){
