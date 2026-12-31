@@ -130,7 +130,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 19</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 20</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -192,6 +192,11 @@
       <button id="sizeMinus" type="button">車の大きさ −</button>
       <button id="sizeLabel" type="button">車の大きさ 100%</button>
       <button id="sizePlus" type="button">車の大きさ ＋</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px">
+      <button id="rangeMinus" type="button">検知範囲 −</button>
+      <button id="rangeLabel" type="button">検知範囲 25m</button>
+      <button id="rangePlus" type="button">検知範囲 ＋</button>
     </div>
     <div id="camStages">
     <div class="stage offstage" id="camVideoStage">
@@ -1407,7 +1412,9 @@ function detectLoop(gen){
         pitchOffset += (off - pitchOffset) * 0.03;
       }
     });
-    var dets = trackDets(raw);
+    var dets = trackDets(raw.filter(function(d){
+      return d.dist <= (typeof detectMax !== "undefined" ? detectMax : 25);
+    }));
     lastSentDetCount = dets.length;
     drawOverlay(kept, iw, ih, raw);
     if (!demoPub){
@@ -1633,6 +1640,24 @@ $("sizeMinus").onclick = function(){ setCarSize(carSizeScale * 0.9); };
 $("sizePlus").onclick = function(){ setCarSize(carSizeScale * 1.1); };
 $("sizeLabel").onclick = function(){ setCarSize(1); };
 setCarSize(carSizeScale);
+/* 検知する範囲: この距離より遠いものは出さないよ */
+var detectMax = 25;
+try{ detectMax = parseFloat(localStorage.getItem("surroundDetectMax")) || 25; }catch(e){}
+var RANGE_STEPS = [5, 8, 12, 18, 25, 40];
+function setDetectMax(v){
+  detectMax = v;
+  try{ localStorage.setItem("surroundDetectMax", String(detectMax)); }catch(e){}
+  $("rangeLabel").textContent = "検知範囲 " + detectMax + "m";
+}
+function stepRange(dir){
+  var i = RANGE_STEPS.indexOf(detectMax);
+  if (i < 0) i = 4;
+  setDetectMax(RANGE_STEPS[clamp(i + dir, 0, RANGE_STEPS.length - 1)]);
+}
+$("rangeMinus").onclick = function(){ stepRange(-1); };
+$("rangePlus").onclick = function(){ stepRange(1); };
+$("rangeLabel").onclick = function(){ setDetectMax(25); };
+setDetectMax(detectMax);
 $("aerialBtnView").onclick = function(){ setAerialMode(!aerialMode); };
 if (aerialMode) setAerialMode(true);
 function tileImg(z, x, y){
@@ -2053,6 +2078,19 @@ function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
   ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(wedge[2][0], wedge[2][1]); ctx.stroke();
   ctx.setLineDash([]);
 
+  /* 検知範囲の円だよ */
+  if (typeof detectMax !== "undefined"){
+    ctx.save();
+    ctx.strokeStyle = "rgba(60,150,255,.55)"; ctx.lineWidth = 2;
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath(); ctx.arc(cx, cy, detectMax * s, 0, 7); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(120,190,255,.9)";
+    ctx.font = "bold 12px sans-serif"; ctx.textAlign = "left";
+    ctx.fillText("検知範囲 " + detectMax + "m",
+                 cx + detectMax * s * 0.72 + 3, cy - detectMax * s * 0.72);
+    ctx.restore();
+  }
   /* 車線の線だよ。自分の車線の両側と、隣の車線の境目だよ */
   ctx.save();
   [-5.25, -1.75, 1.75, 5.25].forEach(function(off){
