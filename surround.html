@@ -130,7 +130,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 16</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 17</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -673,7 +673,8 @@ var probeQueue = [], probeTried = {}, probeDone = false, probeBuilt = false;
 var mainDeviceId = "", camOpening = false, camRetryAt = 0;
 var camTracks = [];
 var modelState = "読み込み中…";
-var fpsNow = 0, inferEma = 0, inputW = 512, frameTimes = [];
+var fpsNow = 0, inferEma = 0, inputW = 1024, frameTimes = [];
+var tileCanvas = document.createElement("canvas");
 var rawCount = 0, keptCount = 0, lastSentDetCount = 0;
 var lastDetectDoneAt = 0, lastPublishAt = 0, lastNonEmptyAt = 0;
 var lastVideoTime = -1, lastVideoAdvanceAt = 0, lastCamReopenAt = 0;
@@ -726,7 +727,7 @@ $("demoPubBtn").onclick = function(){
 
 function startCameraSide(){
   startOrientation();
-  detecting = false; camTracks = []; inputW = 512; inferEma = 0; fpsNow = 0;
+  detecting = false; camTracks = []; inputW = 1024; inferEma = 0; fpsNow = 0;
   resetLensProbe();
   openCamera();
   loadModel(false);
@@ -1186,7 +1187,9 @@ function trackDets(dets){
         var ddiff = ((want - t.heading + 540) % 360) - 180;
         t.heading += ddiff * 0.45;
       }
-      t.bboxF = d.bboxF;
+      t.bboxF = t.bboxF.map(function(val, i){
+        return val + (d.bboxF[i] - val) * 0.5;
+      });
       t.score = t.score * 0.6 + d.score * 0.4;
       t.hits++; t.seenAt = now; t.matched = true;
     } else {
@@ -1235,12 +1238,59 @@ function detectLoop(gen){
   var ictx = inputCanvas.getContext("2d");
   ictx.drawImage(v, 0, 0, iw, ih);
   var t0 = performance.now();
-  model.detect(inputCanvas, 20, 0.42).then(function(preds){
+  /* 根本的に変えたよ: 全体＋左＋右＋真ん中を拡大して何回も見るよ。
+     小さい車も大きく写るから、しっかり検知できるよ。重くても正確さ優先だよ */
+  var tiles = [
+    {x:0, y:0, w:1, h:1},
+    {x:0, y:0.05, w:0.58, h:0.95},
+    {x:0.42, y:0.05, w:0.58, h:0.95},
+    {x:0.22, y:0.08, w:0.56, h:0.72}
+  ];
+  var allPreds = [];
+  var chain = Promise.resolve();
+  tiles.forEach(function(tile){
+    chain = chain.then(function(){
+      if (!detecting || gen !== detectGen) return;
+      var tw = 640, th = Math.round(640 * (tile.h * ih) / (tile.w * iw));
+      tileCanvas.width = tw; tileCanvas.height = th;
+      tileCanvas.getContext("2d").drawImage(v,
+        tile.x * v.videoWidth, tile.y * v.videoHeight,
+        tile.w * v.videoWidth, tile.h * v.videoHeight, 0, 0, tw, th);
+      return model.detect(tileCanvas, 20, 0.32).then(function(ps){
+        ps.forEach(function(q){
+          allPreds.push({class:q.class, score:q.score, bbox:[
+            (tile.x + q.bbox[0] / tw * tile.w) * iw,
+            (tile.y + q.bbox[1] / th * tile.h) * ih,
+            q.bbox[2] / tw * tile.w * iw,
+            q.bbox[3] / th * tile.h * ih]});
+        });
+      });
+    });
+  });
+  chain.then(function(){
+    /* 同じものを何回も見つけたら、枠を平均して大きさを正確にするよ */
+    allPreds.sort(function(a,b){ return b.score - a.score; });
+    var merged = [];
+    allPreds.forEach(function(q){
+      var hit = null;
+      merged.forEach(function(m){
+        if (m.class === q.class && iou(m, q) > 0.45) hit = m;
+      });
+      if (hit){
+        var wsum = hit.wsum + q.score;
+        for (var i = 0; i < 4; i++)
+          hit.bbox[i] = (hit.bbox[i] * hit.wsum + q.bbox[i] * q.score) / wsum;
+        hit.wsum = wsum; hit.agree++;
+        hit.score = Math.min(0.99, Math.max(hit.score, q.score) + 0.03);
+      } else {
+        q.wsum = q.score; q.agree = 1; merged.push(q);
+      }
+    });
+    var preds = merged;
     if (!detecting || gen !== detectGen) return;
     var ms = performance.now() - t0;
     inferEma = inferEma ? inferEma * 0.8 + ms * 0.2 : ms;
-    if (inferEma > 420 && inputW > 512) inputW = Math.max(512, inputW - 128);
-    else if (inferEma < 160 && inputW < 768) inputW = Math.min(768, inputW + 128);
+    if (inferEma > 2500 && inputW > 768) inputW = 768;  /* 重くても正確さ優先だよ */
     var now = Date.now();
     lastDetectDoneAt = now;
     frameTimes.push(now);
@@ -1251,7 +1301,8 @@ function detectLoop(gen){
     var kept = [];
     preds.slice().sort(function(a,b){ return b.score - a.score; }).forEach(function(p){
       var info = LABEL_MAP[p.class];
-      if (!info || p.score < info.min) return;
+      var effMin = (p.bbox[3] / ih < 0.09) ? info.min - 0.13 : info.min;
+      if (!info || p.score < effMin) return;
       if (!plausible(p, info, iw, ih)) return;
       var dup = kept.some(function(q){
         var sameGroup = groupOf2(LABEL_MAP[q.class].type) === groupOf2(info.type);
@@ -1303,7 +1354,7 @@ function detectLoop(gen){
       var w = p.bbox[2]/iw, h = p.bbox[3]/ih;
       return {
         type:info.type, group:groupOf2(info.type), name:info.name,
-        score:Math.round(p.score*100), need:info.need, r:info.r,
+        score:Math.round(p.score*100), need:info.need + (h < 0.09 ? 2 : 0), r:info.r,
         cx:x + w/2, cy:y + h/2, bboxF:[x, y, w, h], asp:(w/Math.max(h,0.01))*aspect,
         rear:(groupOf2(info.type) === "vehicle" &&
               (w/Math.max(h,0.01))*aspect < 1.7 && plateSeen(p)),
