@@ -97,6 +97,9 @@
   #realBtn{width:100%;min-height:48px;margin-bottom:12px;border:2px solid var(--line);
     font-size:16px;font-weight:800}
   #realBtn.sel,#realBtnView.sel{border-color:#ffffff;background:#2a2a2a;color:#ffffff}
+  #wallBtn{width:100%;min-height:48px;margin-bottom:12px;border:2px solid var(--line);
+    font-size:16px;font-weight:800}
+  #wallBtn.sel,#wallBtnView.sel{border-color:#ffffff;background:#2a2a2a;color:#ffffff}
   #camStages{display:grid;gap:12px;position:relative}
   /* 俯瞰だけの時も映像は裏で動かし続けるよ（検出が止まらないように） */
   .stage.offstage{position:absolute!important;width:2px;height:2px;min-height:0;
@@ -175,6 +178,7 @@
       <button id="camModeBoth" type="button">📷＋🛰️ 両方</button>
     </div>
     <button id="realBtn" type="button" aria-pressed="false">🚗 リアルモード OFF</button>
+    <button id="wallBtn" type="button" aria-pressed="true">🧱 壁モード ON</button>
     <div id="camStages">
     <div class="stage offstage" id="camVideoStage">
       <video id="video" playsinline muted autoplay></video>
@@ -220,6 +224,7 @@
       <span class="pill" id="viewPeer">撮影側: まだいないよ</span>
       <span class="spacer"></span>
       <button id="realBtnView" type="button" aria-pressed="false">🚗 リアル OFF</button>
+      <button id="wallBtnView" type="button" aria-pressed="true">🧱 壁 ON</button>
       <button id="demoBtn" type="button">🧪 デモ</button>
       <button id="viewBack" type="button">← 戻る</button>
     </div>
@@ -352,7 +357,7 @@ var LABEL_MAP = {
 };
 var NAME_INFO = {};
 Object.keys(LABEL_MAP).forEach(function(k){ NAME_INFO[LABEL_MAP[k].name] = LABEL_MAP[k]; });
-var COLORS = {person:"#f2f2f2", car:"#f2f2f2", truck:"#f2f2f2", bus:"#f2f2f2", bike:"#f2f2f2"};
+var COLORS = {person:"#f2f2f2", car:"#f2f2f2", truck:"#f2f2f2", bus:"#f2f2f2", bike:"#f2f2f2", wall:"#ffffff"};
 function numOr(v, fallback){
   var n = Number(v);
   return isFinite(n) ? n : fallback;
@@ -1194,6 +1199,8 @@ function detectLoop(gen){
       };
     });
     var dets = trackDets(raw);
+    var wallDet = updateWall();
+    if (wallDet) dets.push(wallDet);
     lastSentDetCount = dets.length;
     drawOverlay(kept, iw, ih);
     if (!demoPub){
@@ -1211,6 +1218,103 @@ function detectLoop(gen){
     if (!detecting || gen !== detectGen) return;
     setTimeout(function(){ detectLoop(gen); }, 500);
   });
+}
+/* ---------- 壁モード: 画像から壁の線を探すよ ----------
+   壁の下の線（床との境目）の横線と、左右の縦線を探して
+   白い線で表示するよ。上から見た図にも壁の線を出すよ */
+function detectWall(){
+  if (!wallMode) return null;
+  var W = 160, H = Math.max(60, Math.round(160 * inputCanvas.height /
+                                            Math.max(1, inputCanvas.width)));
+  if (wallCanvas.width !== W || wallCanvas.height !== H){
+    wallCanvas.width = W; wallCanvas.height = H;
+  }
+  var ctx = wallCanvas.getContext("2d", {willReadFrequently:true});
+  ctx.drawImage(inputCanvas, 0, 0, W, H);
+  var data;
+  try{ data = ctx.getImageData(0, 0, W, H).data; }catch(e){ return null; }
+  var gray = new Float32Array(W * H);
+  for (var i = 0; i < W * H; i++)
+    gray[i] = (data[i*4] * 0.3 + data[i*4+1] * 0.59 + data[i*4+2] * 0.11);
+  function g(x, y){ return gray[clamp(y,0,H-1) * W + clamp(x,0,W-1)]; }
+  var bestRow = -1, bestScore = 0, bestCov = 0;
+  for (var y = Math.floor(H*0.34); y < H*0.94; y++){
+    var sum = 0, cov = 0;
+    for (var x = 2; x < W-2; x++){
+      var e = Math.abs(g(x, y+2) - g(x, y-2));
+      sum += e; if (e > 26) cov++;
+    }
+    var mean = sum / (W-4), cover = cov / (W-4);
+    var score = cover * Math.min(mean, 70);
+    if (score > bestScore){ bestScore = score; bestRow = y; bestCov = cover; }
+  }
+  if (bestRow < 0 || bestCov < 0.38) return null;
+  function regionStats(y0, y1){
+    var n = 0, mean = 0, sq = 0;
+    for (var yy = y0; yy < y1; yy += 3)
+      for (var xx = 4; xx < W-4; xx += 3){
+        var v = g(xx, yy); n++; mean += v; sq += v*v;
+      }
+    if (!n) return {mean:0, std:99};
+    mean /= n;
+    return {mean:mean, std:Math.sqrt(Math.max(0, sq/n - mean*mean))};
+  }
+  var above = regionStats(Math.max(2, bestRow - Math.floor(H*0.34)), bestRow - 3);
+  var below = regionStats(bestRow + 3, Math.min(H-2, bestRow + Math.floor(H*0.22)));
+  if (above.std > 46) return null;
+  if (Math.abs(above.mean - below.mean) < 9 && bestCov < 0.55) return null;
+  function colCover(x){
+    var cov = 0, n = 0;
+    for (var yy = Math.floor(H*0.10); yy < bestRow - 2; yy++){
+      if (Math.abs(g(x+2, yy) - g(x-2, yy)) > 26) cov++;
+      n++;
+    }
+    return n ? cov / n : 0;
+  }
+  var left = 0.04, right = 0.96;
+  for (var lx = 3; lx < W*0.45; lx++)
+    if (colCover(lx) > 0.34){ left = lx / W; break; }
+  for (var rx = W-4; rx > W*0.55; rx--)
+    if (colCover(rx) > 0.34){ right = rx / W; break; }
+  if (right - left < 0.30) return null;
+  var topRow = Math.floor(H*0.06), topScore = 0;
+  for (var ty = Math.floor(H*0.04); ty < bestRow - H*0.18; ty++){
+    var tsum = 0, tcov = 0;
+    for (var tx = Math.floor(left*W); tx < right*W; tx++){
+      var te = Math.abs(g(tx, ty+2) - g(tx, ty-2));
+      tsum += te; if (te > 26) tcov++;
+    }
+    var tcover = tcov / Math.max(1, (right-left)*W);
+    var tscore = tcover * Math.min(tsum / Math.max(1,(right-left)*W), 70);
+    if (tcover > 0.4 && tscore > topScore){ topScore = tscore; topRow = ty; }
+  }
+  var baseY = bestRow / H;
+  var dist = clamp(0.62 / Math.max(0.07, baseY - 0.40), 0.9, 18);
+  return {x1:left, x2:right, top:topRow/H, base:baseY, dist:dist,
+          score:Math.round(clamp(bestCov*100, 0, 99))};
+}
+function updateWall(){
+  var w = detectWall();
+  var now = Date.now();
+  if (w){
+    wallHits++;
+    if (lastWall && now - lastWall.seenAt < 1500){
+      ["x1","x2","top","base","dist"].forEach(function(k){
+        w[k] = lastWall[k] * 0.55 + w[k] * 0.45;
+      });
+    }
+    w.seenAt = now;
+    lastWall = w;
+  } else {
+    wallHits = 0;
+  }
+  if (!wallMode || !lastWall || wallHits < 2 || now - lastWall.seenAt > 1200)
+    return null;
+  var bearing = ((lastWall.x1 + lastWall.x2)/2 - 0.5) * currentFov;
+  return {type:"wall", name:"壁", score:lastWall.score, heading:0,
+          bearing:Math.round(bearing*10)/10,
+          dist:Math.round(lastWall.dist*10)/10, r:1.2,
+          span:Math.round((lastWall.x2-lastWall.x1) * currentFov)};
 }
 function drawOverlay(preds, iw, ih){
   var c = $("overlay");
@@ -1255,6 +1359,26 @@ function drawOverlay(preds, iw, ih){
     ctx.fillStyle = "#eef0f3"; ctx.textBaseline = "middle";
     ctx.fillText(label, x + 7*dpr, ly + 11*dpr);
   });
+  /* 壁を白い線で表示するよ */
+  if (wallMode && lastWall && wallHits >= 2 &&
+      Date.now() - lastWall.seenAt < 1200){
+    var wx1 = ox + lastWall.x1 * iw * scale, wx2 = ox + lastWall.x2 * iw * scale;
+    var wtop = oy + lastWall.top * ih * scale, wbase = oy + lastWall.base * ih * scale;
+    ctx.strokeStyle = "#ffffff"; ctx.lineJoin = "round";
+    ctx.lineWidth = 2.5 * dpr;
+    ctx.strokeRect(wx1, wtop, wx2-wx1, wbase-wtop);
+    ctx.lineWidth = 5 * dpr; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(wx1, wbase); ctx.lineTo(wx2, wbase); ctx.stroke();
+    var wlabel = "壁 約" + lastWall.dist.toFixed(1) + "m";
+    ctx.font = "bold " + Math.round(13*dpr) + "px sans-serif";
+    var wtw = ctx.measureText(wlabel).width;
+    var wmx = (wx1+wx2)/2, wly = Math.max(4*dpr, wtop - 26*dpr);
+    ctx.fillStyle = "rgba(10,14,20,.82)";
+    ctx.fillRect(wmx - wtw/2 - 7*dpr, wly, wtw + 14*dpr, 22*dpr);
+    ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(wlabel, wmx, wly + 11*dpr);
+    ctx.textAlign = "left";
+  }
 }
 /* カメラなしでも確認側を試せるデモ送信 */
 function startDemoPublish(){
@@ -1286,6 +1410,10 @@ var camObjects = [];   /* 撮影側の俯瞰表示用 */
 var camMode = "top";   /* "video" | "top" | "both" */
 var realMode = false;
 try{ realMode = localStorage.getItem("surroundRealMode") === "1"; }catch(e){}
+var wallMode = true;
+try{ wallMode = localStorage.getItem("surroundWallMode") !== "0"; }catch(e){}
+var lastWall = null, wallHits = 0;
+var wallCanvas = document.createElement("canvas");
 /* ---------- 地図みたいな拡大・縮小 ----------
    viewRange = 自分の車から画面の上まで何m見えるか（1.5〜24m） */
 var viewRange = 10, targetRange = 10;
@@ -1367,6 +1495,20 @@ function setRealMode(on){
 $("realBtn").onclick = function(){ setRealMode(!realMode); };
 $("realBtnView").onclick = function(){ setRealMode(!realMode); };
 setRealMode(realMode);
+function setWallMode(on){
+  wallMode = !!on;
+  try{ localStorage.setItem("surroundWallMode", wallMode ? "1" : "0"); }catch(e){}
+  $("wallBtn").textContent = "🧱 壁モード " + (wallMode ? "ON" : "OFF");
+  $("wallBtn").classList.toggle("sel", wallMode);
+  $("wallBtn").setAttribute("aria-pressed", wallMode ? "true" : "false");
+  $("wallBtnView").textContent = "🧱 壁 " + (wallMode ? "ON" : "OFF");
+  $("wallBtnView").classList.toggle("sel", wallMode);
+  $("wallBtnView").setAttribute("aria-pressed", wallMode ? "true" : "false");
+  if (!wallMode){ lastWall = null; wallHits = 0; }
+}
+$("wallBtn").onclick = function(){ setWallMode(!wallMode); };
+$("wallBtnView").onclick = function(){ setWallMode(!wallMode); };
+setWallMode(wallMode);
 $("demoBtn").onclick = function(){
   demoView = !demoView;
   $("demoBtn").textContent = demoView ? "🧪 デモ停止" : "🧪 デモ";
@@ -1382,7 +1524,9 @@ $("demoBtn").onclick = function(){
         {type:"person", name:"人", score:87, heading:180+Math.cos(t*0.6)*45, bearing:Math.sin(t*0.6)*15,
          dist:5.0 + Math.sin(t*0.8)*0.7, r:0.42},
         {type:"bike", name:"自転車", score:82, heading:40, bearing:30,
-         dist:6.5 + Math.sin(t*0.7)*0.6, r:0.72}
+         dist:6.5 + Math.sin(t*0.7)*0.6, r:0.72},
+        {type:"wall", name:"壁", score:80, heading:0, bearing:-6,
+         dist:9.5, r:1.2, span:64}
       ]});
     }, 180);
   } else {
@@ -1405,6 +1549,7 @@ function updateObjects(arr, dets){
             bearing:clamp(numOr(d.bearing, 0), -80, 80),
             heading:clamp(numOr(d.heading, 180), -180, 180),
             dist:clamp(numOr(d.dist, 6), 0.9, 25),
+            span:clamp(numOr(d.span, 50), 8, 120),
             r:clamp(numOr(d.r, 0.8), 0.3, 2.0)};
   });
   fresh.forEach(function(f){
@@ -1418,10 +1563,10 @@ function updateObjects(arr, dets){
     if (best && bestScore < 45){
       best.targetBearing = f.bearing; best.targetDist = f.dist;
       best.targetHeading = f.heading;
-      best.name = f.name; best.r = f.r;
+      best.name = f.name; best.r = f.r; best.span = f.span;
       best.seenAt = now; best.matched = true;
     } else {
-      arr.push({type:f.type, name:f.name, r:f.r,
+      arr.push({type:f.type, name:f.name, r:f.r, span:f.span,
         bearing:f.bearing, dist:f.dist, heading:f.heading,
         targetBearing:f.bearing, targetDist:f.dist, targetHeading:f.heading,
         seenAt:now, matched:true, born:now});
@@ -1653,6 +1798,30 @@ function drawObject(ctx, o, x, y, s, now){
   /* 拡大した時は、ものの表示を小さくするよ */
   var shrink = clamp(0.35 + viewRange * 0.065, 0.42, 1);
   var r = clamp((o.r || 0.8) * s * shrink, 25 * shrink, 56 * shrink) * pop;
+  if (o.type === "wall"){
+    if (!wallMode) return;
+    /* 上から見た図に、壁を白い線で表示するよ */
+    ctx.save(); ctx.globalAlpha = alpha;
+    var halfSpan = (o.span || 50) / 2;
+    var segLen = Math.tan(halfSpan * Math.PI/180) * o.dist * s;
+    segLen = clamp(segLen, 30, 260);
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 6; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(x - segLen, y); ctx.lineTo(x + segLen, y); ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x - segLen, y); ctx.lineTo(x - segLen, y + 12);
+    ctx.moveTo(x + segLen, y); ctx.lineTo(x + segLen, y + 12);
+    ctx.stroke();
+    ctx.font = "bold 13px sans-serif";
+    var wlabel2 = "壁 約" + o.dist.toFixed(1) + "m";
+    var wtw2 = ctx.measureText(wlabel2).width;
+    ctx.fillStyle = "rgba(10,14,20,.82)";
+    roundRect(ctx, x - wtw2/2 - 7, y - 32, wtw2 + 14, 22, 7); ctx.fill();
+    ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(wlabel2, x, y - 21);
+    ctx.restore();
+    return;
+  }
   if (realMode){
     ctx.save(); ctx.globalAlpha = alpha;
     if (o.dist < 4){
@@ -1754,7 +1923,7 @@ function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
   ctx.lineTo(wedge[2][0], wedge[2][1]);
   ctx.closePath();
   ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fill("evenodd");
-  ctx.strokeStyle = "rgba(120,190,255,.55)"; ctx.lineWidth = 2; ctx.setLineDash([7,8]);
+  ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 2; ctx.setLineDash([7,8]);
   ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(wedge[1][0], wedge[1][1]); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(wedge[2][0], wedge[2][1]); ctx.stroke();
   ctx.setLineDash([]);
