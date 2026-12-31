@@ -1023,8 +1023,8 @@ function estimateDist(info, x, y, w, h, aspect){
   var truncY = y <= 0.005 || y + h >= 0.995;
   var g = groundDist(y + h, aspect);
   var wg = 0;
-  if (g && !truncY && g / byH > 0.45 && g / byH < 2.2)
-    wg = (y + h > 0.58) ? 0.4 : (y + h > 0.53) ? 0.2 : 0;
+  if (g && !truncY && g / byH > 0.3 && g / byH < 3.0)
+    wg = (y + h > 0.58) ? 0.55 : (y + h > 0.53) ? 0.35 : 0.15;
   if (truncY && g) return clamp(g, 0.9, 25);   /* 枠が切れてる時は地面の位置だけ */
   return clamp(Math.exp(Math.log(byH) * (1 - wg) + Math.log(g || byH) * wg), 0.9, 25);
 }
@@ -1203,9 +1203,26 @@ function detectLoop(gen){
         dist:estimateDist(info, x, y, w, h, aspect)
       };
     });
+    /* 並んで止まってる車は、枠の下端が同じ高さなら距離も同じはずだよ。
+       枠が小さい方（隠れて小さく見えてる方）を大きい方に合わせるよ */
+    var veh = raw.filter(function(d){ return d.group === "vehicle"; })
+      .sort(function(a,b){
+        return (b.bboxF[2]*b.bboxF[3]) - (a.bboxF[2]*a.bboxF[3]);
+      });
+    veh.forEach(function(anchor){
+      veh.forEach(function(d){
+        if (d === anchor) return;
+        var bottomA = anchor.bboxF[1] + anchor.bboxF[3];
+        var bottomD = d.bboxF[1] + d.bboxF[3];
+        if (Math.abs(bottomA - bottomD) < 0.035 &&
+            d.bboxF[2]*d.bboxF[3] < anchor.bboxF[2]*anchor.bboxF[3])
+          d.dist = Math.exp(Math.log(d.dist) * 0.15 +
+                            Math.log(anchor.dist) * 0.85);
+      });
+    });
     var dets = trackDets(raw);
     lastSentDetCount = dets.length;
-    drawOverlay(kept, iw, ih);
+    drawOverlay(kept, iw, ih, raw);
     if (!demoPub){
       updateObjects(camObjects, dets);
       if (now - lastPublishAt >= 90 ||
@@ -1222,7 +1239,7 @@ function detectLoop(gen){
     setTimeout(function(){ detectLoop(gen); }, 500);
   });
 }
-function drawOverlay(preds, iw, ih){
+function drawOverlay(preds, iw, ih, raw){
   var c = $("overlay");
   var dpr = Math.min(devicePixelRatio || 1, 2);
   c.width = c.clientWidth * dpr; c.height = c.clientHeight * dpr;
@@ -1230,7 +1247,7 @@ function drawOverlay(preds, iw, ih){
   ctx.clearRect(0,0,c.width,c.height);
   var scale = Math.max(c.width/iw, c.height/ih);
   var ox = (c.width - iw*scale)/2, oy = (c.height - ih*scale)/2;
-  preds.forEach(function(p){
+  preds.forEach(function(p, pi){
     var info = LABEL_MAP[p.class];
     var x = ox + p.bbox[0] * scale, y = oy + p.bbox[1] * scale;
     var w = p.bbox[2] * scale, h = p.bbox[3] * scale;
@@ -1250,8 +1267,9 @@ function drawOverlay(preds, iw, ih){
     ctx.beginPath(); ctx.arc(x + w/2, y + h, 4.5 * dpr, 0, 7); ctx.fill();
     ctx.strokeStyle = color; ctx.lineWidth = 2 * dpr; ctx.stroke();
     /* 名前・％・距離のラベル */
-    var dist = estimateDist(info, p.bbox[0]/iw, p.bbox[1]/ih,
-                            p.bbox[2]/iw, p.bbox[3]/ih, iw/ih);
+    var dist = (raw && raw[pi]) ? raw[pi].dist
+      : estimateDist(info, p.bbox[0]/iw, p.bbox[1]/ih,
+                     p.bbox[2]/iw, p.bbox[3]/ih, iw/ih);
     var label = info.name + " " + Math.round(p.score*100) + "%・" +
                 dist.toFixed(1) + "m";
     ctx.font = "bold " + Math.round(13*dpr) + "px sans-serif";
