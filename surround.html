@@ -130,7 +130,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 9</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 10</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -1078,8 +1078,13 @@ function estimateDist(info, x, y, w, h, aspect){
   if (g && !truncY && g / byH > 0.45 && g / byH < 2.2)
     wg = pitchSeen ? 0.6
        : (y + h > 0.58) ? 0.55 : (y + h > 0.53) ? 0.35 : 0.15;
-  if (truncY && g) return clamp(g, 0.9, 25);   /* 枠が切れてる時は地面の位置だけ */
-  return clamp(Math.exp(Math.log(byH) * (1 - wg) + Math.log(g || byH) * wg) *
+  if (truncY && g)
+    return clamp(Math.min(g, byH * 1.6) *
+                 (typeof distScale !== "undefined" ? distScale : 1), 0.9, 25);
+  var blended = Math.exp(Math.log(byH) * (1 - wg) + Math.log(g || byH) * wg);
+  /* 大きさから見てありえない遠さにはしないよ（2mが20mにならないように） */
+  blended = Math.min(blended, byH * 1.6);
+  return clamp(blended *
                (typeof distScale !== "undefined" ? distScale : 1), 0.9, 25);
 }
 function bearingOf(cx, fov){
