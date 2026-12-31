@@ -343,9 +343,9 @@ function decryptJson(text){
    検出器が言った種類だけ使うよ。近いから車、みたいな補完はしないよ */
 var LABEL_MAP = {
   person:{type:"person", name:"人", rh:1.65, r:0.42, min:0.34, need:2},
-  car:{type:"car", name:"車", rh:1.5, rw:1.8, rl:4.4, r:1.05, min:0.42, need:2},
-  truck:{type:"truck", name:"トラック", rh:2.7, rw:2.5, rl:7.0, r:1.45, min:0.52, need:3},
-  bus:{type:"bus", name:"バス", rh:3.0, rw:2.5, rl:10.0, r:1.7, min:0.55, need:3},
+  car:{type:"car", name:"車", rh:1.5, rw:1.8, rl:4.4, r:1.05, min:0.28, need:1},
+  truck:{type:"truck", name:"トラック", rh:2.7, rw:2.5, rl:7.0, r:1.45, min:0.38, need:2},
+  bus:{type:"bus", name:"バス", rh:3.0, rw:2.5, rl:10.0, r:1.7, min:0.40, need:2},
   bicycle:{type:"bike", name:"自転車", rh:1.15, r:0.72, min:0.40, need:2},
   motorcycle:{type:"bike", name:"バイク", rh:1.25, r:0.78, min:0.42, need:2},
   dog:{type:"person", name:"犬", rh:0.55, r:0.40, min:0.45, need:2}
@@ -1043,15 +1043,15 @@ function plausible(p, info, iw, ih){
   var area = w * h, asp = p.bbox[2] / Math.max(p.bbox[3], 1);
   var L = x < 0.01, R = x + w > 0.99, T = y < 0.01, B = y + h > 0.99;
   var touches = (L?1:0) + (R?1:0) + (T?1:0) + (B?1:0);
-  if (h < 0.03 && p.score < 0.6) return false;
+  if (h < 0.018 && p.score < 0.55) return false;
   if (touches >= 3) return false;                 /* 画面に張り付いた大きなもの */
   if (w > 0.9 && h > 0.55) return false;          /* 建物・壁そのもの */
-  if (area > 0.42 && p.score < 0.82) return false;
-  if (area > 0.25 && p.score < 0.62) return false;
+  if (area > 0.55 && p.score < 0.75) return false;
+  if (area > 0.35 && p.score < 0.55) return false;
   if (y + h < 0.32) return false;                 /* 地面に接してない＝看板・建物 */
   if (info.type === "car" || info.type === "truck" || info.type === "bus"){
-    if (asp < 0.45 || asp > 3.8) return false;    /* 縦に細長い・横に長すぎる */
-    if (h > 0.82) return false;                   /* 縦に大きすぎる */
+    if (asp < 0.38 || asp > 4.2) return false;    /* 縦に細長い・横に長すぎる */
+    if (h > 0.92) return false;                   /* 縦に大きすぎる */
     if (L && R) return false;
     if (T && h > 0.6) return false;
     if (w > 0.85 && p.score < 0.78) return false;
@@ -1157,7 +1157,7 @@ function detectLoop(gen){
   var ictx = inputCanvas.getContext("2d");
   ictx.drawImage(v, 0, 0, iw, ih);
   var t0 = performance.now();
-  model.detect(inputCanvas, 16, 0.32).then(function(preds){
+  model.detect(inputCanvas, 24, 0.24).then(function(preds){
     if (!detecting || gen !== detectGen) return;
     var ms = performance.now() - t0;
     inferEma = inferEma ? inferEma * 0.8 + ms * 0.2 : ms;
