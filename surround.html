@@ -1220,8 +1220,8 @@ function detectLoop(gen){
   });
 }
 /* ---------- 壁モード: 画像から壁の線を探すよ ----------
-   壁の下の線（床との境目）の横線と、左右の縦線を探して
-   白い線で表示するよ。上から見た図にも壁の線を出すよ */
+   画面を縦に分けて、壁の下の線（床との境目）を部分ごとに探すよ。
+   斜めの壁でも見つかるように、部分ごとの線をつないで判断するよ */
 function detectWall(){
   if (!wallMode) return null;
   var W = 160, H = Math.max(60, Math.round(160 * inputCanvas.height /
@@ -1237,61 +1237,78 @@ function detectWall(){
   for (var i = 0; i < W * H; i++)
     gray[i] = (data[i*4] * 0.3 + data[i*4+1] * 0.59 + data[i*4+2] * 0.11);
   function g(x, y){ return gray[clamp(y,0,H-1) * W + clamp(x,0,W-1)]; }
-  var bestRow = -1, bestScore = 0, bestCov = 0;
-  for (var y = Math.floor(H*0.34); y < H*0.94; y++){
-    var sum = 0, cov = 0;
-    for (var x = 2; x < W-2; x++){
-      var e = Math.abs(g(x, y+2) - g(x, y-2));
-      sum += e; if (e > 26) cov++;
-    }
-    var mean = sum / (W-4), cover = cov / (W-4);
-    var score = cover * Math.min(mean, 70);
-    if (score > bestScore){ bestScore = score; bestRow = y; bestCov = cover; }
-  }
-  if (bestRow < 0 || bestCov < 0.38) return null;
-  function regionStats(y0, y1){
-    var n = 0, mean = 0, sq = 0;
-    for (var yy = y0; yy < y1; yy += 3)
-      for (var xx = 4; xx < W-4; xx += 3){
-        var v = g(xx, yy); n++; mean += v; sq += v*v;
+  /* 縦に10分割して、部分ごとに一番強い横線を探すよ */
+  var slices = 10, sw = W / slices, pts = [];
+  for (var si = 0; si < slices; si++){
+    var x0 = Math.floor(si * sw) + 1, x1 = Math.floor((si+1) * sw) - 1;
+    var bestRow = -1, bestScore = 0, bestCov = 0;
+    for (var y = Math.floor(H*0.26); y < H*0.95; y++){
+      var sum = 0, cov = 0;
+      for (var x = x0; x < x1; x++){
+        var e = Math.abs(g(x, y+2) - g(x, y-2));
+        sum += e; if (e > 22) cov++;
       }
-    if (!n) return {mean:0, std:99};
-    mean /= n;
-    return {mean:mean, std:Math.sqrt(Math.max(0, sq/n - mean*mean))};
-  }
-  var above = regionStats(Math.max(2, bestRow - Math.floor(H*0.34)), bestRow - 3);
-  var below = regionStats(bestRow + 3, Math.min(H-2, bestRow + Math.floor(H*0.22)));
-  if (above.std > 46) return null;
-  if (Math.abs(above.mean - below.mean) < 9 && bestCov < 0.55) return null;
-  function colCover(x){
-    var cov = 0, n = 0;
-    for (var yy = Math.floor(H*0.10); yy < bestRow - 2; yy++){
-      if (Math.abs(g(x+2, yy) - g(x-2, yy)) > 26) cov++;
-      n++;
+      var mean = sum / Math.max(1, x1-x0), cover = cov / Math.max(1, x1-x0);
+      /* 下の方の線を優先するよ（屋根の線を壁の下と間違えないため） */
+      var score = cover * Math.min(mean, 70) * (0.35 + (y/H) * 1.15);
+      if (score > bestScore){ bestScore = score; bestRow = y; bestCov = cover; }
     }
-    return n ? cov / n : 0;
+    if (bestRow > 0 && bestCov > 0.30 && bestScore > 6)
+      pts.push({x:(si+0.5)/slices, y:bestRow/H, cov:bestCov});
   }
-  var left = 0.04, right = 0.96;
-  for (var lx = 3; lx < W*0.45; lx++)
-    if (colCover(lx) > 0.34){ left = lx / W; break; }
-  for (var rx = W-4; rx > W*0.55; rx--)
-    if (colCover(rx) > 0.34){ right = rx / W; break; }
-  if (right - left < 0.30) return null;
-  var topRow = Math.floor(H*0.06), topScore = 0;
-  for (var ty = Math.floor(H*0.04); ty < bestRow - H*0.18; ty++){
-    var tsum = 0, tcov = 0;
+  if (pts.length < 4) return null;
+  /* 点をつないだ直線に合うものだけ残すよ（斜めの壁にも対応） */
+  function fit(list){
+    var n = list.length, mx = 0, my = 0, sxy = 0, sxx = 0;
+    list.forEach(function(p){ mx += p.x; my += p.y; });
+    mx /= n; my /= n;
+    list.forEach(function(p){ sxy += (p.x-mx)*(p.y-my); sxx += (p.x-mx)*(p.x-mx); });
+    var slope = sxx > 0.001 ? sxy/sxx : 0;
+    return {slope:slope, at:function(x){ return my + slope*(x-mx); }};
+  }
+  var line = fit(pts);
+  var inliers = pts.filter(function(p){ return Math.abs(p.y - line.at(p.x)) < 0.13; });
+  if (inliers.length < 4) return null;
+  line = fit(inliers);
+  if (Math.abs(line.slope) > 1.1) return null;
+  var xs = inliers.map(function(p){ return p.x; });
+  var left = Math.max(0.02, Math.min.apply(null, xs) - 0.05);
+  var right = Math.min(0.98, Math.max.apply(null, xs) + 0.05);
+  if (right - left < 0.28) return null;
+  var baseL = clamp(line.at(left), 0.2, 0.97);
+  var baseR = clamp(line.at(right), 0.2, 0.97);
+  var baseC = clamp(line.at((left+right)/2), 0.2, 0.97);
+  if (baseC < 0.30) return null;
+  /* 壁の上と床で明るさが違うか見るよ（木の壁みたいに模様があってもOK） */
+  function regionMean(y0, y1){
+    var n = 0, mean = 0;
+    for (var yy = Math.max(1,y0); yy < Math.min(H-1,y1); yy += 3)
+      for (var xx = Math.floor(left*W); xx < right*W; xx += 3){
+        n++; mean += g(xx, yy);
+      }
+    return n ? mean/n : 0;
+  }
+  var bc = Math.round(baseC * H);
+  var aboveMean = regionMean(bc - Math.floor(H*0.30), bc - 4);
+  var belowMean = regionMean(bc + 4, bc + Math.floor(H*0.20));
+  var avgCov = inliers.reduce(function(a,p){ return a+p.cov; }, 0) / inliers.length;
+  if (Math.abs(aboveMean - belowMean) < 6 && avgCov < 0.45) return null;
+  /* 上の線（屋根・天井との境目）があれば使うよ */
+  var topRow = Math.floor(H*0.05), topScore = 0;
+  for (var ty = Math.floor(H*0.03); ty < bc - H*0.16; ty++){
+    var tsum = 0, tcov = 0, tn = 0;
     for (var tx = Math.floor(left*W); tx < right*W; tx++){
       var te = Math.abs(g(tx, ty+2) - g(tx, ty-2));
-      tsum += te; if (te > 26) tcov++;
+      tsum += te; if (te > 22) tcov++; tn++;
     }
-    var tcover = tcov / Math.max(1, (right-left)*W);
-    var tscore = tcover * Math.min(tsum / Math.max(1,(right-left)*W), 70);
-    if (tcover > 0.4 && tscore > topScore){ topScore = tscore; topRow = ty; }
+    var tcover = tcov / Math.max(1, tn);
+    var tscore = tcover * Math.min(tsum / Math.max(1,tn), 70);
+    if (tcover > 0.32 && tscore > topScore){ topScore = tscore; topRow = ty; }
   }
-  var baseY = bestRow / H;
-  var dist = clamp(0.62 / Math.max(0.07, baseY - 0.40), 0.9, 18);
-  return {x1:left, x2:right, top:topRow/H, base:baseY, dist:dist,
-          score:Math.round(clamp(bestCov*100, 0, 99))};
+  var dist = clamp(0.62 / Math.max(0.07, baseC - 0.40), 0.9, 18);
+  return {x1:left, x2:right, top:topRow/H, base:baseC,
+          baseL:baseL, baseR:baseR, dist:dist,
+          score:Math.round(clamp(avgCov*100, 0, 99))};
 }
 function updateWall(){
   var w = detectWall();
@@ -1299,8 +1316,9 @@ function updateWall(){
   if (w){
     wallHits++;
     if (lastWall && now - lastWall.seenAt < 1500){
-      ["x1","x2","top","base","dist"].forEach(function(k){
-        w[k] = lastWall[k] * 0.55 + w[k] * 0.45;
+      ["x1","x2","top","base","baseL","baseR","dist"].forEach(function(k){
+        if (typeof w[k] === "number" && typeof lastWall[k] === "number")
+          w[k] = lastWall[k] * 0.55 + w[k] * 0.45;
       });
     }
     w.seenAt = now;
@@ -1364,11 +1382,16 @@ function drawOverlay(preds, iw, ih){
       Date.now() - lastWall.seenAt < 1200){
     var wx1 = ox + lastWall.x1 * iw * scale, wx2 = ox + lastWall.x2 * iw * scale;
     var wtop = oy + lastWall.top * ih * scale, wbase = oy + lastWall.base * ih * scale;
+    var wbaseL = oy + (typeof lastWall.baseL === "number" ? lastWall.baseL : lastWall.base) * ih * scale;
+    var wbaseR = oy + (typeof lastWall.baseR === "number" ? lastWall.baseR : lastWall.base) * ih * scale;
     ctx.strokeStyle = "#ffffff"; ctx.lineJoin = "round";
     ctx.lineWidth = 2.5 * dpr;
-    ctx.strokeRect(wx1, wtop, wx2-wx1, wbase-wtop);
+    ctx.beginPath();
+    ctx.moveTo(wx1, wtop); ctx.lineTo(wx2, wtop);
+    ctx.lineTo(wx2, wbaseR); ctx.lineTo(wx1, wbaseL);
+    ctx.closePath(); ctx.stroke();
     ctx.lineWidth = 5 * dpr; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(wx1, wbase); ctx.lineTo(wx2, wbase); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(wx1, wbaseL); ctx.lineTo(wx2, wbaseR); ctx.stroke();
     var wlabel = "壁 約" + lastWall.dist.toFixed(1) + "m";
     ctx.font = "bold " + Math.round(13*dpr) + "px sans-serif";
     var wtw = ctx.measureText(wlabel).width;
