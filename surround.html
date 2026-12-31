@@ -130,7 +130,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 14</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 15</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -1990,12 +1990,20 @@ function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
     drawObject(ctx, o, x, y, s, now);
   });
 
-  /* 進行方向の線は真ん中だけに出すよ */
+  /* テスラみたいな青い長い帯を真ん中に出すよ */
   ctx.save();
-  ctx.strokeStyle = "rgba(60,150,255,.95)"; ctx.lineWidth = 3;
-  ctx.setLineDash([12, 12]);
-  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - viewRange * s);
-  ctx.stroke(); ctx.setLineDash([]);
+  var bandW = 1.8 * s, bandL = viewRange * s;
+  var grad = ctx.createLinearGradient(0, cy, 0, cy - bandL);
+  grad.addColorStop(0, "rgba(40,140,255,.85)");
+  grad.addColorStop(0.6, "rgba(40,140,255,.45)");
+  grad.addColorStop(1, "rgba(40,140,255,0)");
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(cx - bandW/2, cy);
+  ctx.lineTo(cx - bandW/2, cy - bandL + bandW/2);
+  ctx.arc(cx, cy - bandL + bandW/2, bandW/2, Math.PI, 0);
+  ctx.lineTo(cx + bandW/2, cy);
+  ctx.closePath(); ctx.fill();
   ctx.restore();
   drawOwnCar(ctx, cx, cy, s);
   var ay = cy - clamp(1.0*s, 28, 52) - 14;
