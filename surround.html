@@ -130,7 +130,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 5</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 6</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -1062,7 +1062,13 @@ function estimateDist(info, x, y, w, h, aspect){
   }
   lastSizeDist = byH;
   var truncY = y <= 0.005 || y + h >= 0.995;
-  var g = groundDist(y + h, aspect);
+  /* 地面に付いてる足の位置をしっかり見るよ。影の分だけ少し上を使うよ */
+  var g = groundDist(y + h * 0.98, aspect);
+  if (g){
+    /* 地面の計算は前向きの距離だから、斜めの分を直して本当の距離にするよ */
+    var brgRad = bearingOf(x + w/2, currentFov) * Math.PI/180;
+    g = g / Math.max(0.55, Math.cos(brgRad));
+  }
   var wg = 0;
   if (g && !truncY && g / byH > 0.45 && g / byH < 2.2)
     wg = pitchSeen ? 0.6
@@ -1124,10 +1130,13 @@ function trackDets(dets){
     var t;
     if (best && bestCost < 0.95){
       t = best;
-      /* 距離の急な跳ねは外れ値として弱めるよ */
-      var meas = clamp(d.dist, t.dist * 0.72, t.dist * 1.38);
-      if (Math.abs(meas - t.dist) > t.dist * 0.04)
-        t.dist += (meas - t.dist) * 0.38;
+      /* 距離は直近の測定の真ん中を取って、外れ値を捨てるよ */
+      t.hist = t.hist || [t.dist];
+      t.hist.push(clamp(d.dist, t.dist * 0.6, t.dist * 1.6));
+      if (t.hist.length > 9) t.hist.shift();
+      var sorted = t.hist.slice().sort(function(a,b){ return a-b; });
+      var med = sorted[Math.floor(sorted.length/2)];
+      t.dist += (med - t.dist) * 0.5;
       t.cx += (d.cx - t.cx) * 0.45;
       t.cy += (d.cy - t.cy) * 0.45;
       /* 向きは地面の上の動きから推定するよ（0度=奥向き、90度=右向き） */
