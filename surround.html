@@ -1000,11 +1000,13 @@ function iou(a, b){
    （横向きの車の幅＝全長で計算すると、急に近く見えるのが前のバグだよ）。
    枠の下端＝地面に接してる位置から出した距離も、合う時だけ混ぜるよ */
 var CAM_H = 1.25;   /* カメラの高さの目安(m) */
+var horizonFrac = 0.5;  /* 地平線の位置。車の大きさと地面の位置から自動で合わせるよ */
+var lastSizeDist = 0;
 function tanHalfV(fov, aspect){
   return Math.tan(fov * Math.PI/360) / Math.max(aspect, 0.5);
 }
 function groundDist(yFrac, aspect){
-  var t = (yFrac - 0.5) * 2 * tanHalfV(currentFov, aspect);
+  var t = (yFrac - horizonFrac) * 2 * tanHalfV(currentFov, aspect);
   if (t <= 0.045) return null;         /* 地平線より上・近すぎは信用しないよ */
   return CAM_H / t;
 }
@@ -1020,6 +1022,7 @@ function estimateDist(info, x, y, w, h, aspect){
     if (byW > 0.5 && byW < 40)
       byH = Math.exp(Math.log(byH) * 0.45 + Math.log(byW) * 0.55);
   }
+  lastSizeDist = byH;
   var truncY = y <= 0.005 || y + h >= 0.995;
   var g = groundDist(y + h, aspect);
   var wg = 0;
@@ -1200,7 +1203,7 @@ function detectLoop(gen){
         type:info.type, group:groupOf2(info.type), name:info.name,
         score:Math.round(p.score*100), need:info.need, r:info.r,
         cx:x + w/2, cy:y + h/2, bboxF:[x, y, w, h], asp:(w/Math.max(h,0.01))*aspect,
-        dist:estimateDist(info, x, y, w, h, aspect)
+        dist:estimateDist(info, x, y, w, h, aspect), sizeDist:lastSizeDist
       };
     });
     /* 並んで止まってる車は、枠の下端が同じ高さなら距離も同じはずだよ。
@@ -1220,6 +1223,16 @@ function detectLoop(gen){
                             Math.log(anchor.dist) * 0.85);
       });
     });
+    /* 車の大きさからの距離と地面の位置が合うよう地平線を少しずつ合わせるよ */
+    raw.forEach(function(d){
+      if (d.group !== "vehicle" || d.score < 50) return;
+      var bottom = d.bboxF[1] + d.bboxF[3];
+      if (bottom < 0.5 || bottom > 0.96 || !d.sizeDist) return;
+      var implied = bottom - CAM_H / (d.sizeDist * 2 * tanHalfV(currentFov, aspect));
+      if (implied > 0.32 && implied < 0.62)
+        horizonFrac += (implied - horizonFrac) * 0.06;
+    });
+    var roadNow = updateRoad(aspect);
     var dets = trackDets(raw);
     lastSentDetCount = dets.length;
     drawOverlay(kept, iw, ih, raw);
@@ -1228,6 +1241,7 @@ function detectLoop(gen){
       if (now - lastPublishAt >= 90 ||
           (dets.length === 0 && lastNonEmptyAt > lastPublishAt)){
         if (publish(topicDet, {dir:"front", fov:currentFov, t:now,
+                               road:roadNow ? roadNow.top : null,
                                dets:dets}))
           lastPublishAt = now;
       }
@@ -1238,6 +1252,92 @@ function detectLoop(gen){
     if (!detecting || gen !== detectGen) return;
     setTimeout(function(){ detectLoop(gen); }, 500);
   });
+}
+/* ---------- 道の表示: 路面を探して上から見た図に描くよ ---------- */
+var roadCanvas = document.createElement("canvas");
+var lastRoad = null, camRoad = null, viewRoad = null;
+function detectRoad(aspect){
+  var W = 160, H = Math.max(60, Math.round(160 * inputCanvas.height /
+                                            Math.max(1, inputCanvas.width)));
+  if (roadCanvas.width !== W || roadCanvas.height !== H){
+    roadCanvas.width = W; roadCanvas.height = H;
+  }
+  var ctx = roadCanvas.getContext("2d", {willReadFrequently:true});
+  ctx.drawImage(inputCanvas, 0, 0, W, H);
+  var data;
+  try{ data = ctx.getImageData(0, 0, W, H).data; }catch(e){ return null; }
+  function px(x, y){
+    var i = (clamp(y,0,H-1) * W + clamp(x,0,W-1)) * 4;
+    return [data[i], data[i+1], data[i+2]];
+  }
+  /* 手前の路面の色を基準にするよ */
+  var sr = 0, sg = 0, sb = 0, sn = 0;
+  for (var sy = Math.floor(H*0.70); sy < H*0.84; sy += 2)
+    for (var sx = Math.floor(W*0.36); sx < W*0.64; sx += 2){
+      var c = px(sx, sy); sr += c[0]; sg += c[1]; sb += c[2]; sn++;
+    }
+  if (!sn) return null;
+  var base = [sr/sn, sg/sn, sb/sn];
+  function roadLike(x, y){
+    var c = px(x, y);
+    return Math.abs(c[0]-base[0]) + Math.abs(c[1]-base[1]) +
+           Math.abs(c[2]-base[2]) < 95;
+  }
+  var rows = [];
+  for (var rf = 0.97; rf > 0.34; rf -= 0.045){
+    var y = Math.floor(rf * H), cxp = Math.floor(W/2);
+    if (!roadLike(cxp, y) && !roadLike(cxp-8, y) && !roadLike(cxp+8, y)){
+      if (rows.length > 5) break;
+      continue;
+    }
+    var left = cxp, gap = 0;
+    while (left > 1 && gap < 4){
+      if (roadLike(left-1, y)){ left--; gap = 0; } else { left--; gap++; }
+    }
+    left += gap;
+    var right = cxp; gap = 0;
+    while (right < W-2 && gap < 4){
+      if (roadLike(right+1, y)){ right++; gap = 0; } else { right++; gap++; }
+    }
+    right -= gap;
+    if (right - left < W * 0.16){ if (rows.length > 5) break; continue; }
+    rows.push({y:rf, l:left/W, r:right/W});
+  }
+  if (rows.length < 6) return null;
+  var maxSpan = Math.max.apply(null, rows.map(function(r){ return r.r - r.l; }));
+  if (maxSpan < 0.34) return null;
+  /* 上から見た図用の座標(m)に変えるよ */
+  var top = [];
+  rows.forEach(function(row){
+    var d = groundDist(row.y, aspect);
+    if (!d || d > 22) return;
+    var bl = bearingOf(row.l, currentFov) * Math.PI/180;
+    var br = bearingOf(row.r, currentFov) * Math.PI/180;
+    top.push({lx:Math.tan(bl)*d, rx:Math.tan(br)*d, d:Math.round(d*10)/10});
+  });
+  if (top.length < 4) return null;
+  return {img:rows, top:top, seenAt:Date.now()};
+}
+function updateRoad(aspect){
+  var r = detectRoad(aspect);
+  if (r){
+    if (lastRoad && Date.now() - lastRoad.seenAt < 1500 &&
+        lastRoad.img.length === r.img.length){
+      r.img.forEach(function(row, i){
+        row.l = lastRoad.img[i].l * 0.5 + row.l * 0.5;
+        row.r = lastRoad.img[i].r * 0.5 + row.r * 0.5;
+      });
+      r.top.forEach(function(pt, i){
+        if (lastRoad.top[i]){
+          pt.lx = lastRoad.top[i].lx * 0.5 + pt.lx * 0.5;
+          pt.rx = lastRoad.top[i].rx * 0.5 + pt.rx * 0.5;
+        }
+      });
+    }
+    lastRoad = r;
+    camRoad = {pts:r.top, seenAt:r.seenAt};
+  }
+  return (lastRoad && Date.now() - lastRoad.seenAt < 1500) ? lastRoad : null;
 }
 function drawOverlay(preds, iw, ih, raw){
   var c = $("overlay");
@@ -1283,6 +1383,20 @@ function drawOverlay(preds, iw, ih, raw){
     ctx.fillStyle = "#eef0f3"; ctx.textBaseline = "middle";
     ctx.fillText(label, x + 7*dpr, ly + 11*dpr);
   });
+  /* 道の輪郭を白い線で表示するよ */
+  if (lastRoad && Date.now() - lastRoad.seenAt < 1500){
+    ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 3 * dpr;
+    ctx.lineJoin = "round"; ctx.lineCap = "round";
+    [0, 1].forEach(function(side){
+      ctx.beginPath();
+      lastRoad.img.forEach(function(row, i){
+        var rx = ox + (side ? row.r : row.l) * iw * scale;
+        var ry = oy + row.y * ih * scale;
+        if (i === 0) ctx.moveTo(rx, ry); else ctx.lineTo(rx, ry);
+      });
+      ctx.stroke();
+    });
+  }
 }
 
 /* カメラなしでも確認側を試せるデモ送信 */
@@ -1463,6 +1577,8 @@ function onDetections(data){
   lastDataAt = Date.now();
   $("waitMsg").classList.add("hidden");
   if (data.fov) viewFov = clamp(numOr(data.fov, 64), 45, 115);
+  if (data.road && data.road.length)
+    viewRoad = {pts:data.road.slice(0, 20), seenAt:Date.now()};
   updateObjects(objects, data.dets || []);
 }
 var lastHeaderAt = 0;
@@ -1721,7 +1837,7 @@ function drawObject(ctx, o, x, y, s, now){
   ctx.fillText(o.name, x, y + 1);
   ctx.restore();
 }
-function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
+function drawScene(canvas, stage, arr, fov, alertEl, emptyText, road){
   var W = stage.clientWidth, H = stage.clientHeight;
   viewW = W;
   if (!W || !H) return;
@@ -1789,6 +1905,21 @@ function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
   ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(wedge[2][0], wedge[2][1]); ctx.stroke();
   ctx.setLineDash([]);
 
+  /* 道を灰色の面と白い縁の線で表示するよ */
+  if (road && road.pts && road.pts.length > 3 &&
+      now - road.seenAt < 2500){
+    ctx.beginPath();
+    road.pts.forEach(function(pt, i){
+      var px2 = cx + pt.lx * s, py2 = cy - pt.d * s;
+      if (i === 0) ctx.moveTo(px2, py2); else ctx.lineTo(px2, py2);
+    });
+    for (var ri = road.pts.length - 1; ri >= 0; ri--)
+      ctx.lineTo(cx + road.pts[ri].rx * s, cy - road.pts[ri].d * s);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(255,255,255,.13)"; ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 2.5;
+    ctx.lineJoin = "round"; ctx.stroke();
+  }
   for (var i = arr.length - 1; i >= 0; i--)
     if (now - arr[i].seenAt >= 1200) arr.splice(i, 1);
   var nearest = 99;
@@ -1854,11 +1985,11 @@ function drawLoop(){
   viewRange += (targetRange - viewRange) * 0.18;
   if (Math.abs(targetRange - viewRange) < 0.01) viewRange = targetRange;
   if (role === "view"){
-    drawScene($("topCanvas"), $("viewStage"), objects, viewFov, $("alertMsg"), "");
+    drawScene($("topCanvas"), $("viewStage"), objects, viewFov, $("alertMsg"), "", viewRoad);
     updateViewHeader();
   } else if (camMode !== "video"){
     drawScene($("camTopCanvas"), $("camTopStage"), camObjects, currentFov,
-              $("camAlertMsg"), demoPub ? "" : "まだ何も見つけてないよ！");
+              $("camAlertMsg"), demoPub ? "" : "まだ何も見つけてないよ！", camRoad);
   }
 }
 </script>
