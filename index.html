@@ -30,14 +30,14 @@ input[type=file]{display:none}
 <body>
 <main>
 <h1>このサイトを開きましたね。1月1日が終わるまで、ここで会話しましょう。 あお</h1>
-<p class="note">名前は任意だよ！個人情報は書かないでね！履歴は残るよ！</p>
+<p class="note">ニックネームは任意だよ！個人情報は書かないでね！履歴は残るよ！</p>
 <p id="status">接続中…</p>
 <div id="log"></div>
 </main>
 <form id="form">
 <div class="inner">
 <div class="row">
-<input id="name" type="text" maxlength="20" placeholder="名前（任意）" autocomplete="off">
+<input id="name" type="text" maxlength="20" placeholder="ニックネーム" autocomplete="off">
 <label class="file" for="photo">画像</label>
 <input id="photo" type="file" accept="image/*">
 </div>
@@ -57,6 +57,8 @@ var MAX_TEXT=500, MAX_IMAGE_CHARS=220000;
 var log=document.getElementById("log"), statusEl=document.getElementById("status");
 var nameEl=document.getElementById("name"), textEl=document.getElementById("text"), photoEl=document.getElementById("photo");
 var seen={}, lastSend=0, firstLoad=true;
+try{nameEl.value=localStorage.getItem("sinzo-nickname")||"";}catch(e){}
+nameEl.addEventListener("input",function(){try{localStorage.setItem("sinzo-nickname",nameEl.value.trim().slice(0,20));}catch(e){}});
 function setStatus(ok){ statusEl.textContent=ok?"つながったよ！履歴も残るよ！":"接続中…"; }
 function addMessage(m){
   if(!m||!m.id||seen[m.id])return; seen[m.id]=1;
