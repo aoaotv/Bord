@@ -131,7 +131,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 21</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 22</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -200,7 +200,7 @@
       <button id="rangePlus" type="button">検知範囲 ＋</button>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
-      <button id="camHeight" type="button"></button><button class="viewToggle" type="button">立体／真上</button>
+      <button id="camHeight" type="button"></button><button class="viewToggle" type="button">立体／真上</button><button class="simpleToggle" type="button">簡単な表示 OFF</button>
     </div>
     <div id="camStages">
     <div class="stage offstage" id="camVideoStage">
@@ -248,7 +248,7 @@
       <span class="spacer"></span>
       <button id="realBtnView" type="button" aria-pressed="false">🚗 リアル OFF</button>
       <button id="aerialBtnView" type="button" aria-pressed="false">🛰️ 航空 OFF</button>
-      <button class="viewToggle" type="button">立体／真上</button>
+      <button class="viewToggle" type="button">立体／真上</button><button class="simpleToggle" type="button">簡単な表示 OFF</button>
       <button id="demoBtn" type="button">🧪 デモ</button>
       <button id="viewBack" type="button">← 戻る</button>
     </div>
@@ -1422,6 +1422,8 @@ function detectLoop(gen){
   });
 }
 var camLanes = null, viewLanes = null, topView = false;
+var simpleMode = false;
+try{ simpleMode = localStorage.getItem("surroundSimple") === "1"; }catch(e){}
 var laneCanvas = document.createElement("canvas");
 function detectLanes(v){
   var W = 480, H = Math.round(W*v.videoHeight/v.videoWidth), asp = W/H;
@@ -2072,7 +2074,7 @@ function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
   }
   var g = canvas.getContext("2d");
   g.setTransform(dpr,0,0,dpr,0,0);
-  var R = viewRange, top = topView || aerialMode, now = Date.now();
+  var R = viewRange, top = topView || aerialMode || simpleMode, now = Date.now();
   var D = R*0.22+6, CH = D*0.7, f = H*0.66*D/CH, s = Math.min(H*0.8/R, W/18);
   function P(x,z,y){
     if (top) return [W/2 + x*s, H*0.86 - z*s];
@@ -2097,20 +2099,22 @@ function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
     }
     poly(a.concat(b), col);
   }
-  if (!(aerialMode && drawAerial(g, W, H, W/2, H*0.86, s))){
+  if (simpleMode){
+    g.fillStyle = "#2b2e33"; g.fillRect(0,0,W,H);
+  } else if (!(aerialMode && drawAerial(g, W, H, W/2, H*0.86, s))){
     strip(mid, wid*3, -4, R, "#343a43");
     strip(mid, wid, -4, R, "#3d4652");
   }
-  strip(mid, 1.3, 2.5, Math.min(R,40), "rgba(56,150,255,.35)");
+  if (!simpleMode) strip(mid, 1.3, 2.5, Math.min(R,40), "rgba(56,150,255,.35)");
   var lines = L ? L.lines : [-1,0,1,2].map(function(i){ return {x:own.l+i*wid, guess:true, solid:i<0||i>1}; });
-  lines.forEach(function(n){
+  if (!simpleMode) lines.forEach(function(n){
     var col = n.guess ? "rgba(255,255,255,.3)" : n.yl ? "#ffc533" : "#fff";
     if (n.solid) strip(n.x, 0.16, -4, R, col);
     else for (var z = -4; z < R; z += 10) strip(n.x, 0.16, z, Math.min(R,z+5), col);
   });
   g.font = "12px sans-serif"; g.textAlign = "left";
   var step = R > 45 ? 20 : 10;
-  for (var m = step; m <= R; m += step){
+  for (var m = step; !simpleMode && m <= R; m += step){
     var a = P(mid-wid*1.5+laneShift(L,m), m), b = P(mid+wid*1.5+laneShift(L,m), m);
     g.strokeStyle = "rgba(255,255,255,.18)"; g.lineWidth = 1;
     g.beginPath(); g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); g.stroke();
@@ -2154,7 +2158,7 @@ function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
       g.beginPath(); g.moveTo(foot[0],foot[1]); g.lineTo(head[0],head[1]+u); g.stroke();
       g.fillStyle = col[0]; g.beginPath(); g.arc(head[0],head[1],u*0.8,0,7); g.fill();
     } else car(o.X, o.Z, o.heading, (info.rl||4.4)*carSizeScale, (info.rw||1.8)*carSizeScale, hi*carSizeScale, col);
-    tags.push({p:P(o.X,o.Z,hi+0.6), t:o.name+" "+o.dist.toFixed(o.dist<20?1:0)+"m "+lane, c:col[0]});
+    tags.push({p:P(o.X,o.Z,hi+0.6), t:o.name+" "+o.dist.toFixed(o.dist<20?1:0)+"m"+(simpleMode?"":" "+lane), c:col[0]});
   });
   car(0, 0, 0, 4.4, 1.8, 1.45, ["#4da3ff","#1f62b0"]);
   g.font = "bold 12px sans-serif"; g.textAlign = "center";
@@ -2167,7 +2171,8 @@ function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
     g.fillStyle = t.c; g.fillText(t.t, x, y);
   });
   g.fillStyle = L ? "#8fe3a8" : "#aeb8c6"; g.textAlign = "left";
-  g.fillText(demo ? "デモ表示" : L ? "車線を認識中" : "車線は未認識（薄い線は目安）", 10, H-10);
+  if (!simpleMode)
+    g.fillText(demo ? "デモ表示" : L ? "車線を認識中" : "車線は未認識（薄い線は目安）", 10, H-10);
   if (emptyText && !arr.length){ g.textAlign = "center"; g.fillText(emptyText, W/2, 68); }
   if (alertEl){
     alertEl.textContent = "⚠️ 前の車線 " + nearest.toFixed(1) + "m";
@@ -2191,6 +2196,17 @@ function drawLoop(){
   }
 }
 document.querySelectorAll(".viewToggle").forEach(function(b){ b.onclick = function(){ topView = !topView; }; });
+function setSimpleMode(v){
+  simpleMode = v;
+  try{ localStorage.setItem("surroundSimple", v ? "1" : "0"); }catch(e){}
+  document.querySelectorAll(".simpleToggle").forEach(function(b){
+    b.textContent = "簡単な表示 " + (v ? "ON" : "OFF");
+  });
+}
+document.querySelectorAll(".simpleToggle").forEach(function(b){
+  b.onclick = function(){ setSimpleMode(!simpleMode); };
+});
+setSimpleMode(simpleMode);
 function setCamH(v){
   CAM_H = v;
   try{ localStorage.setItem("surroundCamH", v); }catch(e){}
