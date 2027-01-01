@@ -123,7 +123,6 @@
     .topbar{gap:6px;padding:10px}
     .topbar button{font-size:13px;padding:7px 11px}
     }
-  #realBtn,#realBtnView{display:none}
 </style>
 </head>
 <body>
@@ -131,7 +130,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 23</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 20</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -199,9 +198,6 @@
       <button id="rangeLabel" type="button">検知範囲 25m</button>
       <button id="rangePlus" type="button">検知範囲 ＋</button>
     </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
-      <button id="camHeight" type="button"></button><button class="viewToggle" type="button">立体／真上</button><button class="simpleToggle" type="button">簡単な表示 OFF</button>
-    </div>
     <div id="camStages">
     <div class="stage offstage" id="camVideoStage">
       <video id="video" playsinline muted autoplay></video>
@@ -212,7 +208,7 @@
       <canvas id="camTopCanvas"></canvas>
       <div class="zoomCtl">
         <button id="camZoomIn" type="button" aria-label="拡大">＋</button>
-        <div class="zoomLabel" id="camZoomLabel">30m</div>
+        <div class="zoomLabel" id="camZoomLabel">10m</div>
         <button id="camZoomOut" type="button" aria-label="縮小">－</button>
       </div>
       <div id="camAlertMsg" class="hidden">⚠️ 近くに何かあるよ！</div>
@@ -248,7 +244,6 @@
       <span class="spacer"></span>
       <button id="realBtnView" type="button" aria-pressed="false">🚗 リアル OFF</button>
       <button id="aerialBtnView" type="button" aria-pressed="false">🛰️ 航空 OFF</button>
-      <button class="viewToggle" type="button">立体／真上</button><button class="simpleToggle" type="button">簡単な表示 OFF</button>
       <button id="demoBtn" type="button">🧪 デモ</button>
       <button id="viewBack" type="button">← 戻る</button>
     </div>
@@ -256,13 +251,13 @@
       <canvas id="topCanvas"></canvas>
       <div class="zoomCtl">
         <button id="zoomIn" type="button" aria-label="拡大">＋</button>
-        <div class="zoomLabel" id="zoomLabel">30m</div>
+        <div class="zoomLabel" id="zoomLabel">10m</div>
         <button id="zoomOut" type="button" aria-label="縮小">－</button>
       </div>
       <div id="waitMsg">撮影側のスマホを待ってるよ…</div>
       <div id="alertMsg" class="hidden">⚠️ 近くに何かあるよ！</div>
     </div>
-    <div class="hintbar">距離は目安だよ／ピンチで見る範囲を変更</div>
+    <div class="hintbar">丸が前にあるものだよ／ピンチで拡大・縮小</div>
   </div>
 </section>
 
@@ -1039,9 +1034,12 @@ function onOrientation(e){
   if (e.webkitCompassHeading != null) compassHeading = e.webkitCompassHeading;
   else if (e.alpha != null) compassHeading = (360 - e.alpha) % 360;
   if (e.beta == null && e.gamma == null) return;
-  if (e.beta == null || e.gamma == null) return;
-  var D = Math.PI/180;
-  var pitch = clamp(Math.asin(clamp(Math.cos(e.beta*D)*Math.cos(e.gamma*D),-1,1))/D, -45, 45);
+  var angle = (screen.orientation && screen.orientation.angle) || 0;
+  var pitch;
+  if (angle === 90) pitch = 90 - Math.abs(e.gamma || 90);
+  else if (angle === 270 || angle === -90) pitch = 90 - Math.abs(e.gamma || 90);
+  else pitch = (e.beta || 90) - 90;  /* カメラを下に向けるとbetaが90より大きくなるよ */
+  pitch = clamp(pitch, -45, 45);
   camPitch = pitchSeen ? camPitch * 0.8 + pitch * 0.2 : pitch;
   pitchSeen = true;
 }
@@ -1076,24 +1074,43 @@ function groundDist(yFrac, aspect){
   return CAM_H / Math.tan(depression);
 }
 function estimateDist(info, x, y, w, h, aspect){
-  var byH = info.rh / (2 * Math.max(h, 0.008) * tanHalfV(currentFov, aspect));
-  lastSizeDist = byH;
-  var c = Math.max(0.55, Math.cos(bearingOf(x + w/2, currentFov, aspect)*Math.PI/180));
-  var cutB = y + h >= 0.99, cut = cutB || y <= 0.005;
-  var g = groundDist(y + h * 0.99, aspect);
-  var size = byH, d;
+  var byH = info.rh / (2 * Math.max(h, 0.015) * tanHalfV(currentFov, aspect));
+  var ests = [byH];
+  /* 車は幅からも距離を出すよ。横向きなら全長、正面・後ろ向きなら車幅を使うよ */
   if (info.rw && w > 0.02){
-    var a = w*aspect/Math.max(h,0.01);
-    if (a < 1.35) size = Math.sqrt(byH * info.rw/(2*w*tanHalfH(currentFov, aspect)));
+    var aspPx = (w * aspect) / Math.max(h, 0.01);
+    var realW = aspPx > 2.0 ? info.rl
+              : aspPx < 1.35 ? info.rw
+              : Math.sqrt(info.rw * info.rl);
+    var byW = realW / (2 * w * tanHalfH(currentFov, aspect));
+    if (byW > 0.5 && byW < 40) ests.push(byW);
   }
-  if (cut) d = g ? (cutB ? Math.min(g, size) : g) : size;
-  else if (g){
-    var sg = g/CAM_H*(pitchSeen ? 0.015 : 0.04), ss = 0.16;
-    var wg = 1/(sg*sg), ws = 1/(ss*ss);
-    if (Math.abs(Math.log(g/size)) > 0.7) wg *= 0.15;
-    d = Math.exp((wg*Math.log(g) + ws*Math.log(size))/(wg+ws));
-  } else d = size;
-  return clamp(d / c * distScale, 0.9, 80);
+  lastSizeDist = byH;
+  var truncY = y <= 0.005 || y + h >= 0.995;
+  /* 地面に付いてる足の位置をしっかり見るよ。影の分だけ少し上を使うよ */
+  var g = groundDist(y + h * 0.98, aspect);
+  if (g){
+    /* 地面の計算は前向きの距離だから、斜めの分を直して本当の距離にするよ */
+    var brgRad = bearingOf(x + w/2, currentFov, aspect) * Math.PI/180;
+    g = g / Math.max(0.55, Math.cos(brgRad));
+  }
+  if (g && !truncY && g / byH > 0.4 && g / byH < 2.5) ests.push(g);
+  if (truncY && g)
+    return clamp(Math.min(g, byH * 1.6, (y + h > 0.75 ? 6 : y + h > 0.65 ? 9 : 25)) *
+                 (typeof distScale !== "undefined" ? distScale : 1), 0.9, 25);
+  ests.sort(function(a, b){ return a - b; });
+  var blended = ests[Math.floor(ests.length / 2)];  /* 真ん中の値だよ */
+  if (ests.length === 2)
+    blended = Math.sqrt(ests[0] * ests[1]);
+  /* 枠の下端が画面の下の方にあるものは近い。すぐそこが25mにならないように */
+  var bottomF = y + h;
+  var bottomCap = bottomF > 0.85 ? 4 : bottomF > 0.75 ? 6
+                : bottomF > 0.65 ? 9 : bottomF > 0.55 ? 14 : 25;
+  blended = Math.min(blended, bottomCap);
+  /* 大きさから見てありえない遠さにはしないよ（2mが20mにならないように） */
+  blended = Math.min(blended, byH * 1.6);
+  return clamp(blended *
+               (typeof distScale !== "undefined" ? distScale : 1), 0.9, 25);
 }
 function bearingOf(cx, fov, aspect){
   return Math.atan((clamp(cx,0,1) - 0.5) * 2 *
@@ -1243,8 +1260,7 @@ function detectLoop(gen){
     {x:0.42, y:0.05, w:0.58, h:0.95},
     {x:0.22, y:0.08, w:0.56, h:0.72},
     {x:0, y:0, w:1, h:0.55},
-    {x:0.15, y:0.35, w:0.7, h:0.65},
-    {x:0.33, y:0.34, w:0.34, h:0.32}
+    {x:0.15, y:0.35, w:0.7, h:0.65}
   ];
   var allPreds = [];
   var chain = Promise.resolve();
@@ -1301,7 +1317,6 @@ function detectLoop(gen){
     var kept = [];
     preds.slice().sort(function(a,b){ return b.score - a.score; }).forEach(function(p){
       var info = LABEL_MAP[p.class];
-      if (!info) return;
       var effMin = (p.bbox[3] / ih < 0.09) ? info.min - 0.13 : info.min;
       if (!info || p.score < effMin) return;
       if (!plausible(p, info, iw, ih)) return;
@@ -1402,15 +1417,12 @@ function detectLoop(gen){
     }));
     lastSentDetCount = dets.length;
     drawOverlay(kept, iw, ih, raw);
-    var nl = detectLanes(v);
-    if (nl) camLanes = nl;
-    else if (camLanes && now - camLanes.t > 2500) camLanes = null;
     if (!demoPub){
       updateObjects(camObjects, dets);
       if (now - lastPublishAt >= 90 ||
           (dets.length === 0 && lastNonEmptyAt > lastPublishAt)){
         if (publish(topicDet, {dir:"front", fov:currentFov, t:now,
-                               dets:dets, lanes:camLanes}))
+                               dets:dets}))
           lastPublishAt = now;
       }
     }
@@ -1421,72 +1433,6 @@ function detectLoop(gen){
     setTimeout(function(){ detectLoop(gen); }, 500);
   });
 }
-var camLanes = null, viewLanes = null, topView = false;
-var simpleMode = false;
-try{ simpleMode = localStorage.getItem("surroundSimple") === "1"; }catch(e){}
-var laneCanvas = document.createElement("canvas");
-function detectLanes(v){
-  var W = 480, H = Math.round(W*v.videoHeight/v.videoWidth), asp = W/H;
-  laneCanvas.width = W; laneCanvas.height = H;
-  var g = laneCanvas.getContext("2d", {willReadFrequently:true});
-  g.drawImage(v, 0, 0, W, H);
-  var p = g.getImageData(0,0,W,H).data, pts = [], th = tanHalfH(currentFov, asp);
-  function lum(i){ return (p[i] + p[i+1])/2; }
-  for (var y = H>>2; y < H*0.93; y += 2){
-    var z = groundDist(y/H, asp);
-    if (!z || z < 3 || z > 35) continue;
-    var m = Math.max(2, Math.round(0.22/z/(2*th)*W));
-    for (var x = m, last = -9; x < W-m; x++){
-      var i = (y*W+x)*4, l = lum(i);
-      if (l - lum(i-m*4) > 28 && l - lum(i+m*4) > 28 && x - last > m){
-        var X = z*(x/W-0.5)*2*th;
-        if (Math.abs(X) < 9) pts.push({x:X, z:z, yl:p[i]-p[i+2] > 45});
-        last = x;
-      }
-    }
-  }
-  var best = null;
-  for (var a = -0.12; a <= 0.121; a += 0.02)
-    for (var c = -0.003; c <= 0.0031; c += 0.001){
-      var hist = [];
-      for (var k = 0; k < 90; k++) hist[k] = [];
-      pts.forEach(function(q){
-        var b = Math.floor((q.x - a*q.z - c*q.z*q.z + 9)*5);
-        if (b >= 0 && b < 90) hist[b].push(q);
-      });
-      var sc = hist.reduce(function(t,h){ return t + h.length*h.length; }, 0);
-      sc *= 1 - Math.abs(a) - Math.abs(c)*40;
-      if (!best || sc > best.sc) best = {sc:sc, a:a, c:c, hist:hist};
-    }
-  var lines = [];
-  best.hist.map(function(h,k){ return {k:k, q:h.concat(best.hist[k+1]||[])}; })
-    .sort(function(m,n){ return n.q.length-m.q.length; }).forEach(function(e){
-      if (e.q.length < 8 || lines.length >= 5) return;
-      var x = e.q.reduce(function(t,q){ return t + q.x - best.a*q.z - best.c*q.z*q.z; },0)/e.q.length;
-      if (lines.some(function(n){ return Math.abs(n.x-x) < 2.3; })) return;
-      var bins = {}, far = 0, near = 99;
-      e.q.forEach(function(q){ bins[Math.floor(q.z/2)] = 1; far = Math.max(far,q.z); near = Math.min(near,q.z); });
-      if (far - near < 4) return;
-      lines.push({x:x, solid:Object.keys(bins).length/((far-near)/2+1) > 0.75,
-        yl:e.q.filter(function(q){ return q.yl; }).length > e.q.length/2});
-    });
-  return lines.length ? {a:best.a, c:best.c, lines:lines, t:Date.now()} : null;
-}
-function laneShift(L, z){ z = Math.min(z, 45); return L ? L.a*z + L.c*z*z : 0; }
-/* 自車の左右の線を基準に、何車線目かを返す */
-function laneInfo(L){
-  var l = -1.75, r = 1.75;
-  if (L){
-    var xs = L.lines.map(function(n){ return n.x; });
-    var ls = xs.filter(function(x){ return x < 0 && x > -4.5; }), rs = xs.filter(function(x){ return x >= 0 && x < 4.5; });
-    if (ls.length) l = Math.max.apply(null, ls);
-    if (rs.length) r = Math.min.apply(null, rs);
-    if (!ls.length && rs.length) l = r - 3.5;
-    if (!rs.length && ls.length) r = l + 3.5;
-  }
-  return {l:l, r:r};
-}
-
 function drawOverlay(preds, iw, ih, raw){
   var c = $("overlay");
   var dpr = Math.min(devicePixelRatio || 1, 2);
@@ -1566,9 +1512,9 @@ var realMode = false;
 try{ realMode = localStorage.getItem("surroundRealMode") === "1"; }catch(e){}
 /* ---------- 地図みたいな拡大・縮小 ----------
    viewRange = 自分の車から画面の上まで何m見えるか（1.5〜24m） */
-var viewRange = 30, targetRange = 30;
+var viewRange = 10, targetRange = 10;
 function setRange(r){
-  targetRange = clamp(r, 8, 80);
+  targetRange = clamp(r, 1.5, 24);
   var zl = (Math.round(targetRange*10)/10) + "m";
   $("zoomLabel").textContent = zl;
   $("camZoomLabel").textContent = zl;
@@ -1695,9 +1641,9 @@ $("sizePlus").onclick = function(){ setCarSize(carSizeScale * 1.1); };
 $("sizeLabel").onclick = function(){ setCarSize(1); };
 setCarSize(carSizeScale);
 /* 検知する範囲: この距離より遠いものは出さないよ */
-var detectMax = 60;
-try{ detectMax = parseFloat(localStorage.getItem("surroundDetectMax")) || 60; }catch(e){}
-var RANGE_STEPS = [12, 25, 40, 60, 80];
+var detectMax = 25;
+try{ detectMax = parseFloat(localStorage.getItem("surroundDetectMax")) || 25; }catch(e){}
+var RANGE_STEPS = [5, 8, 12, 18, 25, 40];
 function setDetectMax(v){
   detectMax = v;
   try{ localStorage.setItem("surroundDetectMax", String(detectMax)); }catch(e){}
@@ -1710,7 +1656,7 @@ function stepRange(dir){
 }
 $("rangeMinus").onclick = function(){ stepRange(-1); };
 $("rangePlus").onclick = function(){ stepRange(1); };
-$("rangeLabel").onclick = function(){ setDetectMax(60); };
+$("rangeLabel").onclick = function(){ setDetectMax(25); };
 setDetectMax(detectMax);
 $("aerialBtnView").onclick = function(){ setAerialMode(!aerialMode); };
 if (aerialMode) setAerialMode(true);
@@ -1801,7 +1747,7 @@ function updateObjects(arr, dets){
             name:String(d.name || "もの").slice(0, 6),
             bearing:clamp(numOr(d.bearing, 0), -80, 80),
             heading:clamp(numOr(d.heading, 180), -180, 180),
-            dist:clamp(numOr(d.dist, 6), 0.9, 80),
+            dist:clamp(numOr(d.dist, 6), 0.9, 25),
             span:clamp(numOr(d.span, 50), 8, 120),
             r:clamp(numOr(d.r, 0.8), 0.3, 2.0)};
   });
@@ -1831,9 +1777,6 @@ function onDetections(data){
   lastDataAt = Date.now();
   $("waitMsg").classList.add("hidden");
   if (data.fov) viewFov = clamp(numOr(data.fov, 64), 45, 115);
-  var L = data.lanes;
-  viewLanes = L && Array.isArray(L.lines) ? {a:clamp(numOr(L.a,0),-0.2,0.2), c:clamp(numOr(L.c,0),-0.005,0.005),
-    lines:L.lines.slice(0,5).map(function(n){ return {x:clamp(numOr(n&&n.x,0),-10,10), solid:!!(n&&n.solid), yl:!!(n&&n.yl)}; })} : null;
   updateObjects(objects, data.dets || []);
 }
 var lastHeaderAt = 0;
@@ -2065,8 +2008,7 @@ function drawObject(ctx, o, x, y, s, now){
   ctx.fillText(o.name, x, y + 1);
   ctx.restore();
 }
-/* 簡単な表示: あおがv21を送る前の表示そのままだよ */
-function drawSceneSimple(canvas, stage, arr, fov, alertEl, emptyText){
+function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
   var W = stage.clientWidth, H = stage.clientHeight;
   viewW = W;
   if (!W || !H) return;
@@ -2234,120 +2176,6 @@ function drawSceneSimple(canvas, stage, arr, fov, alertEl, emptyText){
     }
   }
 }
-function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
-  var W = stage.clientWidth, H = stage.clientHeight;
-  if (!W || !H) return;
-  var dpr = Math.min(devicePixelRatio || 1, 2);
-  if (canvas.width !== Math.round(W*dpr) || canvas.height !== Math.round(H*dpr)){
-    canvas.width = Math.round(W*dpr); canvas.height = Math.round(H*dpr);
-  }
-  var g = canvas.getContext("2d");
-  g.setTransform(dpr,0,0,dpr,0,0);
-  var R = viewRange, top = topView || aerialMode || simpleMode, now = Date.now();
-  var D = R*0.22+6, CH = D*0.7, f = H*0.66*D/CH, s = Math.min(H*0.8/R, W/18);
-  function P(x,z,y){
-    if (top) return [W/2 + x*s, H*0.86 - z*s];
-    var d = Math.max(1, z + D);
-    return [W/2 + f*x/d, H*0.14 + f*(CH-(y||0))/d];
-  }
-  function poly(pts, fill){
-    g.beginPath();
-    pts.forEach(function(p,i){ g[i?"lineTo":"moveTo"](p[0],p[1]); });
-    g.closePath(); g.fillStyle = fill; g.fill();
-  }
-  g.fillStyle = "#161b22"; g.fillRect(0,0,W,H);
-  var demo = demoView || demoPub;
-  var L = demo ? {a:0, c:0.0012, lines:[{x:-5.25,solid:true},{x:-1.75},{x:1.75},{x:5.25,solid:true,yl:true}]}
-               : (role === "view" ? viewLanes : camLanes);
-  var own = laneInfo(L), mid = (own.l+own.r)/2, wid = own.r-own.l;
-  function strip(x, w, z0, z1, col){
-    var a = [], b = [];
-    for (var i = 0; i <= 16; i++){
-      var z = z0 + (z1-z0)*i/16, c = x + laneShift(L,z);
-      a.push(P(c-w/2,z)); b.unshift(P(c+w/2,z));
-    }
-    poly(a.concat(b), col);
-  }
-  if (simpleMode){
-    g.fillStyle = "#2b2e33"; g.fillRect(0,0,W,H);
-  } else if (!(aerialMode && drawAerial(g, W, H, W/2, H*0.86, s))){
-    strip(mid, wid*3, -4, R, "#343a43");
-    strip(mid, wid, -4, R, "#3d4652");
-  }
-  if (!simpleMode) strip(mid, 1.3, 2.5, Math.min(R,40), "rgba(56,150,255,.35)");
-  var lines = L ? L.lines : [-1,0,1,2].map(function(i){ return {x:own.l+i*wid, guess:true, solid:i<0||i>1}; });
-  if (!simpleMode) lines.forEach(function(n){
-    var col = n.guess ? "rgba(255,255,255,.3)" : n.yl ? "#ffc533" : "#fff";
-    if (n.solid) strip(n.x, 0.16, -4, R, col);
-    else for (var z = -4; z < R; z += 10) strip(n.x, 0.16, z, Math.min(R,z+5), col);
-  });
-  g.font = "12px sans-serif"; g.textAlign = "left";
-  var step = R > 45 ? 20 : 10;
-  for (var m = step; !simpleMode && m <= R; m += step){
-    var a = P(mid-wid*1.5+laneShift(L,m), m), b = P(mid+wid*1.5+laneShift(L,m), m);
-    g.strokeStyle = "rgba(255,255,255,.18)"; g.lineWidth = 1;
-    g.beginPath(); g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); g.stroke();
-    g.fillStyle = "#aeb8c6"; g.fillText(m+"m", Math.min(W-36, b[0]+5), b[1]+4);
-  }
-  function car(x, z, heading, len, w, hi, col){
-    var r = heading*Math.PI/180, fx = Math.sin(r), fz = Math.cos(r);
-    function box(back, front, half, y0, y1, c1, c2){
-      var q = [[back,-half],[back,half],[front,half],[front,-half]].map(function(k){
-        return [x + fx*k[0] + fz*k[1], z + fz*k[0] - fx*k[1]];
-      });
-      if (!top) [0,1,2,3].map(function(i){ return [q[i], q[(i+1)%4]]; })
-        .sort(function(m,n){ return (n[0][1]+n[1][1])-(m[0][1]+m[1][1]); })
-        .forEach(function(e){ poly([P(e[0][0],e[0][1],y0),P(e[1][0],e[1][1],y0),P(e[1][0],e[1][1],y1),P(e[0][0],e[0][1],y1)], c2); });
-      poly(q.map(function(p){ return P(p[0],p[1],y1); }), c1);
-    }
-    poly([[-len/2-.2,-w/2-.2],[-len/2-.2,w/2+.2],[len/2+.2,w/2+.2],[len/2+.2,-w/2-.2]].map(function(k){
-      return P(x + fx*k[0] + fz*k[1], z + fz*k[0] - fx*k[1]); }), "rgba(0,0,0,.35)");
-    box(-len/2, len/2, w/2, 0.3, hi*0.6, col[0], col[1]);
-    box(-len*0.3, len*0.16, w*0.42, hi*0.6, hi, col[0], "#1d2a3a");
-  }
-  for (var i = arr.length-1; i >= 0; i--) if (now - arr[i].seenAt >= 1200) arr.splice(i,1);
-  var nearest = 999, tags = [];
-  arr.forEach(function(o){
-    o.bearing += (o.targetBearing - o.bearing)*0.2;
-    o.dist += (o.targetDist - o.dist)*0.2;
-    o.heading = o.targetHeading;
-    var r = o.bearing*Math.PI/180;
-    o.X = Math.sin(r)*o.dist; o.Z = Math.cos(r)*o.dist;
-  });
-  arr.slice().sort(function(a,b){ return b.Z-a.Z; }).forEach(function(o){
-    if (o.Z > R) return;
-    var rel = o.X - laneShift(L,o.Z);
-    var lane = rel < own.l ? "左車線" : rel > own.r ? "右車線" : "自車線";
-    if (lane === "自車線") nearest = Math.min(nearest, o.dist);
-    var col = lane === "自車線" && o.dist < 8 ? ["#ff6b60","#b8332b"] : lane === "自車線" && o.dist < 18 ? ["#ffc14d","#b57b14"] : ["#e8edf4","#8e9bad"];
-    var info = NAME_INFO[o.name] || {}, hi = info.rh || 1.5;
-    if (o.type === "person" || o.type === "bike"){
-      var foot = P(o.X,o.Z), head = P(o.X,o.Z,hi), u = top ? Math.max(5, s*0.4) : Math.max(3, f*0.3/(o.Z+D));
-      g.strokeStyle = col[0]; g.lineWidth = u; g.lineCap = "round";
-      g.beginPath(); g.moveTo(foot[0],foot[1]); g.lineTo(head[0],head[1]+u); g.stroke();
-      g.fillStyle = col[0]; g.beginPath(); g.arc(head[0],head[1],u*0.8,0,7); g.fill();
-    } else car(o.X, o.Z, o.heading, (info.rl||4.4)*carSizeScale, (info.rw||1.8)*carSizeScale, hi*carSizeScale, col);
-    tags.push({p:P(o.X,o.Z,hi+0.6), t:o.name+" "+o.dist.toFixed(o.dist<20?1:0)+"m"+(simpleMode?"":" "+lane), c:col[0]});
-  });
-  car(0, 0, 0, 4.4, 1.8, 1.45, ["#4da3ff","#1f62b0"]);
-  g.font = "bold 12px sans-serif"; g.textAlign = "center";
-  var used = [];
-  tags.reverse().forEach(function(t){
-    var w = g.measureText(t.t).width+12, x = clamp(t.p[0], w/2+2, W-w/2-2), y = Math.max(52, t.p[1]-10), n = 0;
-    while (n++ < 12 && used.some(function(u){ return Math.abs(u[0]-x) < (u[2]+w)/2 && Math.abs(u[1]-y) < 20; })) y -= 20;
-    used.push([x,y,w]);
-    g.fillStyle = "rgba(8,11,16,.85)"; g.fillRect(x-w/2, y-13, w, 18);
-    g.fillStyle = t.c; g.fillText(t.t, x, y);
-  });
-  g.fillStyle = L ? "#8fe3a8" : "#aeb8c6"; g.textAlign = "left";
-  if (!simpleMode)
-    g.fillText(demo ? "デモ表示" : L ? "車線を認識中" : "車線は未認識（薄い線は目安）", 10, H-10);
-  if (emptyText && !arr.length){ g.textAlign = "center"; g.fillText(emptyText, W/2, 68); }
-  if (alertEl){
-    alertEl.textContent = "⚠️ 前の車線 " + nearest.toFixed(1) + "m";
-    alertEl.className = nearest < 5 ? "" : nearest < 10 ? "warn" : "hidden";
-  }
-}
 function ensureDrawLoop(){
   if (!viewRaf) viewRaf = requestAnimationFrame(drawLoop);
 }
@@ -2357,35 +2185,13 @@ function drawLoop(){
   viewRange += (targetRange - viewRange) * 0.18;
   if (Math.abs(targetRange - viewRange) < 0.01) viewRange = targetRange;
   if (role === "view"){
-    (simpleMode ? drawSceneSimple : drawScene)($("topCanvas"), $("viewStage"), objects, viewFov, $("alertMsg"), "");
+    drawScene($("topCanvas"), $("viewStage"), objects, viewFov, $("alertMsg"), "");
     updateViewHeader();
   } else if (camMode !== "video"){
-    (simpleMode ? drawSceneSimple : drawScene)($("camTopCanvas"), $("camTopStage"), camObjects, currentFov,
+    drawScene($("camTopCanvas"), $("camTopStage"), camObjects, currentFov,
               $("camAlertMsg"), demoPub ? "" : "まだ何も見つけてないよ！");
   }
 }
-document.querySelectorAll(".viewToggle").forEach(function(b){ b.onclick = function(){ topView = !topView; }; });
-function setSimpleMode(v){
-  simpleMode = v;
-  try{ localStorage.setItem("surroundSimple", v ? "1" : "0"); }catch(e){}
-  document.querySelectorAll(".simpleToggle").forEach(function(b){
-    b.textContent = "簡単な表示 " + (v ? "ON" : "OFF");
-  });
-}
-document.querySelectorAll(".simpleToggle").forEach(function(b){
-  b.onclick = function(){ setSimpleMode(!simpleMode); };
-});
-setSimpleMode(simpleMode);
-function setCamH(v){
-  CAM_H = v;
-  try{ localStorage.setItem("surroundCamH", v); }catch(e){}
-  $("camHeight").textContent = "カメラの高さ " + v.toFixed(2) + "m";
-}
-var H_STEPS = [0.9, 1.1, 1.25, 1.4, 1.6, 2.0, 2.4];
-var savedH = 1.25;
-try{ savedH = parseFloat(localStorage.getItem("surroundCamH")) || 1.25; }catch(e){}
-setCamH(savedH);
-$("camHeight").onclick = function(){ setCamH(H_STEPS[(H_STEPS.indexOf(CAM_H)+1) % H_STEPS.length]); };
 </script>
 </body>
 </html>
