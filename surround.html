@@ -131,7 +131,7 @@
 <!-- ============ 開始画面 ============ -->
 <main id="home">
   <h1>周囲確認ビュー</h1>
-  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 22</p>
+  <p class="lead" style="margin:-4px 0 10px;font-size:13px">バージョン 23</p>
   <p class="lead">前にあるものを、名前入りの丸で表示するよ！</p>
 
   <div class="role-grid">
@@ -2065,6 +2065,175 @@ function drawObject(ctx, o, x, y, s, now){
   ctx.fillText(o.name, x, y + 1);
   ctx.restore();
 }
+/* 簡単な表示: あおがv21を送る前の表示そのままだよ */
+function drawSceneSimple(canvas, stage, arr, fov, alertEl, emptyText){
+  var W = stage.clientWidth, H = stage.clientHeight;
+  viewW = W;
+  if (!W || !H) return;
+  var dpr = Math.min(devicePixelRatio || 1, 2);
+  if (canvas.width !== Math.round(W*dpr) || canvas.height !== Math.round(H*dpr)){
+    canvas.width = Math.round(W*dpr); canvas.height = Math.round(H*dpr);
+  }
+  var ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  var now = Date.now();
+  ctx.fillStyle = "#26282b"; ctx.fillRect(0, 0, W, H);
+  var cx = W/2;
+  var cy = H * clamp(0.60 + (viewRange - 5) * 0.008, 0.60, 0.70);
+  var s = Math.max(6, Math.min((cy - 34) / viewRange, W / (viewRange * 1.6)));
+  var aerialDrawn = aerialMode && drawAerial(ctx, W, H, cx, cy, s);
+  var halfFov = (fov || 72) * Math.PI/360;
+  var ox = cx, oy = cy;  /* 見える範囲は自分のとこから広がるよ */
+  var L = Math.hypot(W, H) * 1.6;
+  var wedge = [[ox, oy],
+    [ox - Math.sin(halfFov)*L, oy - Math.cos(halfFov)*L],
+    [ox + Math.sin(halfFov)*L, oy - Math.cos(halfFov)*L]];
+  /* 見える範囲を少し明るい灰色に */
+  ctx.beginPath();
+  ctx.moveTo(wedge[0][0], wedge[0][1]);
+  ctx.lineTo(wedge[1][0], wedge[1][1]);
+  ctx.lineTo(wedge[2][0], wedge[2][1]);
+  ctx.closePath();
+  if (!aerialDrawn){ ctx.fillStyle = "#33363c"; ctx.fill(); }
+  /* 1mごとの薄い格子 */
+  ctx.lineWidth = 1;
+  for (var gx = -24; gx <= 24; gx++){
+    var px = cx + gx*s;
+    if (px < 0 || px > W) continue;
+    ctx.strokeStyle = gx % 5 === 0 ? "rgba(255,255,255,.10)" : "rgba(255,255,255,.035)";
+    ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+  }
+  for (var gd = -8; gd <= 32; gd++){
+    var py = cy - gd*s;
+    if (py < 0 || py > H) continue;
+    ctx.strokeStyle = gd % 5 === 0 ? "rgba(255,255,255,.10)" : "rgba(255,255,255,.035)";
+    ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  /* 1mごとの輪。5mごとは太くて数字つきだよ */
+  ctx.textAlign = "left";
+  for (var r = 1; r <= 32; r++){
+    if (r*s > Math.max(W, H) * 1.2) break;
+    var major = r % 5 === 0;
+    ctx.strokeStyle = major ? "rgba(255,255,255,.26)" : "rgba(255,255,255,.09)";
+    ctx.lineWidth = major ? 1.6 : 1;
+    ctx.beginPath(); ctx.arc(cx, cy, r*s, 0, 7); ctx.stroke();
+    if (major || viewRange <= 7){
+      ctx.font = (major ? "bold 12px" : "11px") + " sans-serif";
+      ctx.fillStyle = major ? "rgba(255,255,255,.65)" : "rgba(255,255,255,.42)";
+      ctx.fillText(r + "m", cx + r*s*0.72 + 3, cy - r*s*0.72);
+    }
+  }
+  /* 見えない範囲（後ろ・横）を暗くするよ */
+  ctx.beginPath(); ctx.rect(0, 0, W, H);
+  ctx.moveTo(wedge[0][0], wedge[0][1]);
+  ctx.lineTo(wedge[1][0], wedge[1][1]);
+  ctx.lineTo(wedge[2][0], wedge[2][1]);
+  ctx.closePath();
+  ctx.fillStyle = aerialDrawn ? "rgba(0,0,0,.35)" : "rgba(0,0,0,.55)";
+  ctx.fill("evenodd");
+  ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 2; ctx.setLineDash([7,8]);
+  ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(wedge[1][0], wedge[1][1]); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(wedge[2][0], wedge[2][1]); ctx.stroke();
+  ctx.setLineDash([]);
+
+  /* 検知範囲の円だよ */
+  if (typeof detectMax !== "undefined"){
+    ctx.save();
+    ctx.strokeStyle = "rgba(60,150,255,.55)"; ctx.lineWidth = 2;
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath(); ctx.arc(cx, cy, detectMax * s, 0, 7); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(120,190,255,.9)";
+    ctx.font = "bold 12px sans-serif"; ctx.textAlign = "left";
+    ctx.fillText("検知範囲 " + detectMax + "m",
+                 cx + detectMax * s * 0.72 + 3, cy - detectMax * s * 0.72);
+    ctx.restore();
+  }
+  /* 車線の線だよ。自分の車線の両側と、隣の車線の境目だよ */
+  ctx.save();
+  [-5.25, -1.75, 1.75, 5.25].forEach(function(off){
+    var lx = cx + off * s;
+    if (lx < -20 || lx > W + 20) return;
+    var own = Math.abs(off) < 3;
+    ctx.strokeStyle = own ? "rgba(255,255,255,.75)" : "rgba(255,255,255,.38)";
+    ctx.lineWidth = own ? 3 : 2;
+    ctx.setLineDash(own ? [] : [14, 14]);
+    ctx.beginPath(); ctx.moveTo(lx, cy + 3 * s); ctx.lineTo(lx, cy - viewRange * s);
+    ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  ctx.restore();
+  for (var i = arr.length - 1; i >= 0; i--)
+    if (now - arr[i].seenAt >= 1200) arr.splice(i, 1);
+  var nearest = 99;
+  arr.slice().sort(function(a, b){ return b.dist - a.dist; }).forEach(function(o){
+    o.bearing += (o.targetBearing - o.bearing) * 0.2;
+    o.dist += (o.targetDist - o.dist) * 0.2;
+    if (o.dist < nearest) nearest = o.dist;
+    var rad = o.bearing * Math.PI/180;
+    var x = cx + Math.sin(rad) * o.dist * s;
+    var y = cy - Math.cos(rad) * o.dist * s;
+    drawObject(ctx, o, x, y, s, now);
+  });
+
+  /* テスラみたいな青い長い帯を真ん中に出すよ */
+  ctx.save();
+  var bandW = 1.8 * s, bandL = viewRange * s;
+  var grad = ctx.createLinearGradient(0, cy, 0, cy - bandL);
+  grad.addColorStop(0, "rgba(40,140,255,.85)");
+  grad.addColorStop(0.6, "rgba(40,140,255,.45)");
+  grad.addColorStop(1, "rgba(40,140,255,0)");
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(cx - bandW/2, cy);
+  ctx.lineTo(cx - bandW/2, cy - bandL + bandW/2);
+  ctx.arc(cx, cy - bandL + bandW/2, bandW/2, Math.PI, 0);
+  ctx.lineTo(cx + bandW/2, cy);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+  drawOwnCar(ctx, cx, cy, s);
+  var ay = cy - clamp(1.0*s, 28, 52) - 14;
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.moveTo(cx, ay - 9); ctx.lineTo(cx - 7, ay + 5); ctx.lineTo(cx + 7, ay + 5);
+  ctx.closePath(); ctx.fill();
+  ctx.font = "bold 12px sans-serif"; ctx.textAlign = "left";
+  ctx.fillStyle = "rgba(255,255,255,.95)";
+  ctx.fillText("前", cx + 11, ay + 4);
+  ctx.fillStyle = "rgba(255,255,255,.6)";
+  ctx.textAlign = "center";
+  ctx.fillText("後ろは見えないよ", cx, Math.min(H - 34, cy + clamp(1.0*s, 28, 52) + 22));
+  if (emptyText && !arr.length){
+    ctx.font = "bold 14px sans-serif";
+    var ew = ctx.measureText(emptyText).width;
+    ctx.fillStyle = "rgba(12,13,15,.80)";
+    roundRect(ctx, cx-ew/2-12, 14, ew+24, 32, 16); ctx.fill();
+    ctx.fillStyle = "#eef0f3";
+    ctx.fillText(emptyText, cx, 35);
+  }
+  /* 縮尺バー */
+  var barM = viewRange <= 3 ? 0.5 : viewRange <= 7 ? 1 : viewRange <= 14 ? 2 : 5;
+  var barW = barM * s, bx = 14, by = H - 16;
+  ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(bx, by - 5); ctx.lineTo(bx, by); ctx.lineTo(bx + barW, by);
+  ctx.lineTo(bx + barW, by - 5); ctx.stroke();
+  ctx.font = "bold 12px sans-serif"; ctx.textAlign = "left";
+  ctx.fillStyle = "rgba(255,255,255,.8)";
+  ctx.fillText(barM + "m", bx + barW/2 - 9, by - 9);
+
+  if (alertEl){
+    if (nearest < 2.5){
+      alertEl.textContent = "⚠️ 近くに何かあるよ！";
+      alertEl.className = "";
+    } else if (nearest < 4){
+      alertEl.textContent = "⚠️ 近くに何かあるよ！";
+      alertEl.className = "warn";
+    } else {
+      alertEl.className = "hidden";
+    }
+  }
+}
 function drawScene(canvas, stage, arr, fov, alertEl, emptyText){
   var W = stage.clientWidth, H = stage.clientHeight;
   if (!W || !H) return;
@@ -2188,10 +2357,10 @@ function drawLoop(){
   viewRange += (targetRange - viewRange) * 0.18;
   if (Math.abs(targetRange - viewRange) < 0.01) viewRange = targetRange;
   if (role === "view"){
-    drawScene($("topCanvas"), $("viewStage"), objects, viewFov, $("alertMsg"), "");
+    (simpleMode ? drawSceneSimple : drawScene)($("topCanvas"), $("viewStage"), objects, viewFov, $("alertMsg"), "");
     updateViewHeader();
   } else if (camMode !== "video"){
-    drawScene($("camTopCanvas"), $("camTopStage"), camObjects, currentFov,
+    (simpleMode ? drawSceneSimple : drawScene)($("camTopCanvas"), $("camTopStage"), camObjects, currentFov,
               $("camAlertMsg"), demoPub ? "" : "まだ何も見つけてないよ！");
   }
 }
